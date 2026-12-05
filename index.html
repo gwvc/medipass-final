@@ -14,113 +14,218 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header>
-  <div class="logo" aria-hidden="true">🛡️</div>
-  <h1>MediPass <small>LPU Cavite Clinic · Pre-Clearance</small></h1>
-  <button class="pill" id="role" type="button" aria-label="Switch role (currently Student)">Student</button>
-  <span id="net" class="pill" role="status">Online</span>
-</header>
-<div id="banner" class="banner" hidden role="alert">⚠️ You are offline. MediPass still works with your saved data. New uploads are saved and will be verified automatically when you reconnect.</div>
+<!-- Icon sprite (Lucide-style line icons, drawn for MediPass) -->
+<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+ <defs>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6z"/><path d="M12 9v5M9.5 11.5h5"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M3 9.5h18M8 3v3M16 3v3"/></symbol>
+  <symbol id="i-review" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5M9 14l2 2 4-4"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></symbol>
+  <symbol id="i-files" viewBox="0 0 24 24"><rect x="8" y="3" width="12" height="15" rx="2"/><path d="M4 7v12a2 2 0 002 2h10"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-check-c" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5L2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5v.01"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 00-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2"/><path d="M8 10.5V7a4 4 0 018 0v3.5"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+  <symbol id="i-login" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M10 17l5-5-5-5M15 12H3"/></symbol>
+  <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+  <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-wifi-off" viewBox="0 0 24 24"><path d="M3 3l18 18M8.5 16.5a5 5 0 017 0M5 12.6a10 10 0 015.2-2.7M14.8 10a10 10 0 014.2 2.6M2 8.8a15 15 0 014.4-2.7M11 5.1a15 15 0 0111 3.7"/><path d="M12 20v.01"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13.5" r="3.5"/></symbol>
+  <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></symbol>
+  <symbol id="i-scale" viewBox="0 0 24 24"><path d="M7 4h10l3 16H4z"/><path d="M12 8v4"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0114 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+ </defs>
+</svg>
 
-<main>
- <!-- ============ DASHBOARD ============ -->
- <section id="dash" class="view on" aria-labelledby="dashTitle">
-  <h2 id="dashTitle" hidden>Dashboard</h2>
-  <div class="card" id="installCard" hidden>
-   <h2>📲 Install MediPass</h2>
-   <p class="muted" id="installText">Install MediPass on your phone or computer so it opens like an app and works offline.</p>
-   <div class="row"><button id="installBtn" type="button">Install app</button><button class="ghost" id="installLater" type="button">Not now</button></div>
+<div class="shell" id="shell" data-role="student">
+ <!-- ===== Sidebar (tablet/desktop) ===== -->
+ <aside class="side" aria-label="MediPass">
+  <div class="brand">
+   <div class="brand-ic"><svg class="ic"><use href="#i-shield"/></svg></div>
+   <div class="brand-t">MediPass</div>
+   <div class="brand-s js-brand-sub">LPU Cavite</div>
   </div>
-
-  <div class="card"><h2>Clearance progress</h2><ol class="steps" id="steps"></ol></div>
-  <div class="stats">
-   <div class="stat"><b id="sSub">0/5</b>Submitted</div>
-   <div class="stat"><b id="sApp">0</b>Approved</div>
-   <div class="stat"><b id="sBook">—</b>Booking</div>
-  </div>
-
-  <div class="grid2">
-   <div class="card adv"><h2>🌡️ Campus heat advisory</h2>
-    <div id="adv" class="muted" aria-live="polite">Loading…</div>
-    <button class="ghost mt" id="refresh" type="button">Refresh</button></div>
-
-   <div class="card"><h2>✉️ Email updates</h2>
-    <p class="muted">Get an email when a document is accepted, needs resubmission, or is approved by the clinic. Sent with Brevo.</p>
-    <form id="mailForm" novalidate>
-     <label for="email">Email address</label>
-     <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="juan.delacruz@gmail.com" maxlength="254">
-     <label class="check"><input id="consent" type="checkbox"> I agree to receive emails from MediPass about my clearance. My address is used only to send these updates.</label>
-     <div class="row"><button type="submit">Save</button><button class="ghost" id="mailOff" type="button">Turn off</button></div>
-    </form>
-    <div id="mailStat" class="msg" role="status" aria-live="polite"></div>
+  <nav class="side-nav" aria-label="Main">
+   <button type="button" data-v="dash" class="on" aria-current="page"><svg class="ic"><use href="#i-grid"/></svg>Dashboard</button>
+   <button type="button" data-v="docs"><svg class="ic"><use href="#i-upload"/></svg>Submit documents</button>
+   <button type="button" data-v="book"><svg class="ic"><use href="#i-cal"/></svg>Book slot</button>
+   <button type="button" data-v="admin" class="staff-only" hidden><svg class="ic"><use href="#i-review"/></svg>Document review</button>
+  </nav>
+  <div class="side-foot">
+   <button type="button" class="side-btn js-role" id="role"><svg class="ic"><use href="#i-login"/></svg><span class="js-role-txt">Clinic staff sign-in</span></button>
+   <div class="side-user">
+    <div class="av js-av">ST</div>
+    <div class="side-user-t"><div class="js-uname">Student</div><div class="side-user-s"><span class="dot js-dot"></span><span class="js-net-txt">Online</span></div></div>
    </div>
   </div>
+ </aside>
 
-  <div class="card"><h2>📝 Health notes for the clinic</h2>
-   <p class="muted">Describe symptoms, allergies or medications. Tap Speak to use your voice, then edit before saving. You can always type instead.</p>
-   <label for="note" class="tiny muted">Your note (max 1000 characters)</label>
-   <textarea id="note" rows="4" maxlength="1000" autocomplete="off" placeholder="Type here or use the voice button…"></textarea>
-   <div class="row"><button id="mic" type="button" aria-describedby="micnote">🎤 Speak</button><button id="saveNote" type="button">Save note</button><button class="ghost" id="clearNote" type="button">Clear</button></div>
-   <p id="micnote" class="muted tiny">The microphone is requested only when you tap Speak. Speech is handled by your browser's speech service and is never stored by MediPass.</p>
-   <div id="vstat" class="msg" role="status" aria-live="polite"></div>
-   <div id="saved" class="muted mt"></div>
+ <div class="main">
+  <!-- ===== Mobile top bar ===== -->
+  <header class="mbar">
+   <div class="brand-ic"><svg class="ic"><use href="#i-shield"/></svg></div>
+   <div class="mbar-t">MediPass<small class="js-brand-sub">LPU Cavite</small></div>
+   <button type="button" class="mbar-btn js-role" id="roleM"><span class="js-role-short">Staff sign-in</span></button>
+   <span class="mbar-pill js-net" role="status">Online</span>
+  </header>
+
+  <!-- ===== Page header ===== -->
+  <div class="topbar">
+   <div><h1 id="pageTitle">Dashboard</h1><p id="pageSub">Your clinic pre-clearance at a glance</p></div>
+   <span class="pill green js-net topbar-net">Online</span>
   </div>
+  <div id="banner" class="alert warn banner" hidden role="alert"><svg class="ic"><use href="#i-wifi-off"/></svg><span>You're offline. MediPass still works with your saved data. New uploads are saved and will be checked automatically when you reconnect.</span></div>
 
-  <div class="card"><h2>🔒 Privacy</h2>
-   <p class="muted">Your document list, booking, notes and email address are kept on this device. When you upload a document, it is sent over HTTPS to the MediPass server, which asks the OCR.space service to read its text. MediPass does not store the file or its text. Your email address is sent to Brevo only to deliver updates you agreed to. No student number, password or location is collected.</p>
-   <button class="ghost" id="wipe" type="button">Delete all my data</button>
-  </div>
- </section>
+  <main class="content">
+   <!-- ===================== DASHBOARD ===================== -->
+   <section id="dash" class="view on" aria-label="Dashboard">
+    <div class="card install" id="installCard" hidden>
+     <div class="card-h"><h2><svg class="ic"><use href="#i-download"/></svg>Install MediPass</h2></div>
+     <p class="muted" id="installText">Install MediPass on your phone or computer so it opens like an app and works offline.</p>
+     <div class="row"><button class="btn" id="installBtn" type="button">Install app</button><button class="btn ghost" id="installLater" type="button">Not now</button></div>
+    </div>
 
- <!-- ============ DOCUMENTS ============ -->
- <section id="docs" class="view" aria-labelledby="docsTitle">
-  <div class="card"><h2 id="docsTitle">Required documents</h2>
-   <div id="svcWarn" class="msg warn" hidden></div>
-   <div class="msg info tip"><b>📸 Photo tips for a quick approval:</b> lay the document flat, use bright light, avoid glare and shadows, hold the phone straight above it, and fill the screen with the page. One page per upload.</div>
-   <div id="docList"></div>
-   <p class="muted mt">JPG, PNG or PDF. Photos are compressed automatically; PDFs up to 1 MB and 3 pages. Each file is read by OCR (OCR.space): clear documents are accepted right away, unclear ones are sent back with a reason, and anything in between goes to clinic staff.</p>
-   <div class="row" id="retryRow" hidden><button class="ghost" id="retry" type="button">Retry waiting uploads now</button></div>
-  </div>
-  <input type="file" id="file" accept=".pdf,.jpg,.jpeg,.png,image/jpeg,image/png,application/pdf" hidden>
- </section>
+    <div class="block">
+     <div class="eyebrow">Clearance progress</div>
+     <ol class="stepper" id="steps"></ol>
+    </div>
 
- <!-- ============ BOOKING ============ -->
- <section id="book" class="view" aria-labelledby="bookTitle">
-  <div class="card"><h2 id="bookTitle">Book a clinic slot</h2><div id="bookBody"></div></div>
- </section>
+    <div class="stats" id="stats"></div>
 
- <!-- ============ CLINIC REVIEW (staff) ============ -->
- <section id="admin" class="view" aria-labelledby="adminTitle">
-  <div class="card"><h2 id="adminTitle">🩺 Clinic staff: document review</h2>
-   <p class="muted">Documents the OCR check couldn't decide on are waiting here. You can also overrule an automatic decision.</p>
-   <div id="adminList"></div></div>
- </section>
-</main>
+    <div class="grid g-wide">
+     <div class="card">
+      <div class="card-h"><h2><svg class="ic"><use href="#i-files"/></svg>Document checklist</h2><button type="button" class="link" data-v="docs">Upload more</button></div>
+      <div id="checklist" class="list"></div>
+     </div>
+     <div class="stack">
+      <div class="card">
+       <div class="card-h"><h2><svg class="ic"><use href="#i-alert"/></svg>Action required</h2></div>
+       <div id="actions"></div>
+      </div>
+      <div class="card">
+       <div class="card-h"><h2><svg class="ic"><use href="#i-cal"/></svg>Clinic slot</h2></div>
+       <div id="slotCard"></div>
+      </div>
+     </div>
+    </div>
 
-<nav aria-label="Main">
- <button type="button" data-v="dash" class="on" aria-current="page">🏠 Dashboard</button>
- <button type="button" data-v="docs">📄 Documents</button>
- <button type="button" data-v="book">📅 Book slot</button>
- <button type="button" data-v="admin" id="adminTab" hidden>🩺 Review</button>
+    <div class="grid g-half">
+     <div class="card">
+      <div class="card-h"><h2><svg class="ic"><use href="#i-sun"/></svg>Campus heat advisory</h2><button type="button" class="link" id="refresh">Refresh</button></div>
+      <div id="adv" class="muted" aria-live="polite">Loading…</div>
+     </div>
+     <div class="card">
+      <div class="card-h"><h2><svg class="ic"><use href="#i-mail"/></svg>Email updates</h2></div>
+      <p class="muted">Get an email when a document is accepted, needs resubmission, or is approved by the clinic. Sent with Brevo.</p>
+      <form id="mailForm" novalidate>
+       <label for="email">Email address</label>
+       <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="juan.delacruz@gmail.com" maxlength="254">
+       <label class="check"><input id="consent" type="checkbox"> I agree to receive emails from MediPass about my clearance. My address is used only to send these updates.</label>
+       <div class="row"><button class="btn" type="submit">Save</button><button class="btn ghost" id="mailOff" type="button">Turn off</button></div>
+      </form>
+      <div id="mailStat" class="msg" role="status" aria-live="polite"></div>
+     </div>
+    </div>
+
+    <div class="grid g-half">
+     <div class="card">
+      <div class="card-h"><h2><svg class="ic"><use href="#i-note"/></svg>Health notes for the clinic</h2></div>
+      <p class="muted">Describe symptoms, allergies or medications. Tap Speak to use your voice, then edit before saving. You can always type instead.</p>
+      <label for="note">Your note <span class="muted">(max 1000 characters)</span></label>
+      <textarea id="note" rows="4" maxlength="1000" autocomplete="off" placeholder="Type here or use the voice button…"></textarea>
+      <div class="row"><button class="btn" id="mic" type="button" aria-describedby="micnote"><svg class="ic"><use href="#i-mic"/></svg><span id="micTxt">Speak</span></button><button class="btn dark" id="saveNote" type="button">Save note</button><button class="btn ghost" id="clearNote" type="button">Clear</button></div>
+      <p id="micnote" class="muted tiny">The microphone is requested only when you tap Speak. Speech is handled by your browser's speech service and is never stored by MediPass.</p>
+      <div id="vstat" class="msg" role="status" aria-live="polite"></div>
+      <div id="saved" class="saved"></div>
+     </div>
+     <div class="card">
+      <div class="card-h"><h2><svg class="ic"><use href="#i-lock"/></svg>Privacy</h2></div>
+      <p class="muted">Your document list, booking, notes and email address are kept on this device. When you upload a document, it is sent over HTTPS to the MediPass server, which asks the OCR.space service to read its text. MediPass does not store the file or its text. Your email address is sent to Brevo only to deliver updates you agreed to. No student number, password or location is collected.</p>
+      <div class="row"><button class="btn soft-red" id="wipe" type="button">Delete all my data</button></div>
+     </div>
+    </div>
+   </section>
+
+   <!-- ===================== SUBMIT DOCUMENTS ===================== -->
+   <section id="docs" class="view" aria-label="Submit documents">
+    <div id="svcWarn" class="alert warn" hidden></div>
+    <div class="grid g-even">
+     <div class="card">
+      <div class="card-h"><h2><svg class="ic"><use href="#i-upload"/></svg>Upload a document</h2></div>
+      <label for="docType">Document type <span id="typeTag"></span></label>
+      <select id="docType"></select>
+      <div class="drop" id="drop">
+       <svg class="ic drop-ic"><use href="#i-upload"/></svg>
+       <b>Drag &amp; drop your file here</b>
+       <span>or click the button below to browse</span>
+       <button class="btn" type="button" id="choose"><svg class="ic"><use href="#i-file"/></svg>Choose file</button>
+      </div>
+      <ul class="rules">
+       <li><svg class="ic"><use href="#i-file"/></svg>Accepted formats: JPG, PNG or PDF</li>
+       <li><svg class="ic"><use href="#i-scale"/></svg>Photos are compressed automatically · PDFs up to 1 MB and 3 pages</li>
+       <li><svg class="ic"><use href="#i-camera"/></svg>Lay it flat, use bright light, avoid glare and shadows, fill the screen</li>
+       <li><svg class="ic"><use href="#i-ban"/></svg>One page per upload · no screenshots or edited files</li>
+      </ul>
+     </div>
+     <div class="card">
+      <div class="card-h"><h2><svg class="ic"><use href="#i-review"/></svg>Required documents</h2></div>
+      <div id="docList" class="list"></div>
+      <div class="row" id="retryRow" hidden><button class="btn ghost" id="retry" type="button">Retry waiting uploads now</button></div>
+      <div class="note"><svg class="ic"><use href="#i-info"/></svg><span>Each file is read automatically (OCR). Clear documents are accepted right away, unclear ones are sent back with a reason, and anything in between goes to clinic staff.</span></div>
+     </div>
+    </div>
+    <input type="file" id="file" accept=".pdf,.jpg,.jpeg,.png,image/jpeg,image/png,application/pdf" hidden>
+   </section>
+
+   <!-- ===================== BOOK SLOT ===================== -->
+   <section id="book" class="view" aria-label="Book a clinic slot"><div id="bookBody"></div></section>
+
+   <!-- ===================== CLINIC STAFF REVIEW ===================== -->
+   <section id="admin" class="view" aria-label="Document review">
+    <div class="grid g-narrow">
+     <div class="card">
+      <div class="card-h"><h2><svg class="ic"><use href="#i-user"/></svg>Submission summary</h2></div>
+      <div id="adminSummary" class="kv"></div>
+     </div>
+     <div class="card">
+      <div class="card-h"><h2><svg class="ic"><use href="#i-files"/></svg>Submitted documents</h2></div>
+      <div id="adminList"></div>
+     </div>
+    </div>
+   </section>
+  </main>
+ </div>
+</div>
+
+<!-- ===== Bottom navigation (phones) ===== -->
+<nav class="bnav" aria-label="Main">
+ <button type="button" data-v="dash" class="on" aria-current="page"><svg class="ic"><use href="#i-grid"/></svg>Dashboard</button>
+ <button type="button" data-v="docs"><svg class="ic"><use href="#i-upload"/></svg>Documents</button>
+ <button type="button" data-v="book"><svg class="ic"><use href="#i-cal"/></svg>Book slot</button>
+ <button type="button" data-v="admin" class="staff-only" hidden><svg class="ic"><use href="#i-review"/></svg>Review</button>
 </nav>
 
 <dialog id="staffDlg" aria-labelledby="staffTitle">
  <form id="staffForm" novalidate>
+  <div class="dlg-ic"><svg class="ic"><use href="#i-lock"/></svg></div>
   <h2 id="staffTitle">Clinic staff sign-in</h2>
-  <p class="muted">Enter the staff code to open the Review screen. The code is checked by the server.</p>
+  <p class="muted">Enter the staff code to open the Document review screen. The code is checked by the server.</p>
   <label for="staffCode">Staff code</label>
   <input id="staffCode" type="password" autocomplete="current-password" maxlength="100">
   <div id="staffMsg" class="msg" role="alert"></div>
-  <div class="row"><button type="submit" id="staffGo">Sign in</button><button class="ghost" type="button" id="staffCancel">Cancel</button></div>
- </form>
-</dialog>
-
-<dialog id="rejDlg" aria-labelledby="rejTitle">
- <form id="rejForm" novalidate>
-  <h2 id="rejTitle">Request resubmission</h2>
-  <label for="rejReason">Reason shown to the student (and sent by email)</label>
-  <input id="rejReason" type="text" maxlength="120" value="Document is blurry. Please upload a clearer scan.">
-  <div class="row"><button type="submit">Send back</button><button class="ghost" type="button" id="rejCancel">Cancel</button></div>
+  <div class="row end"><button class="btn ghost" type="button" id="staffCancel">Cancel</button><button class="btn" type="submit" id="staffGo">Sign in</button></div>
  </form>
 </dialog>
 
