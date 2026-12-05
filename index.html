@@ -72,7 +72,7 @@
     <div class="seg" role="tablist"><button type="button" class="on" data-auth="login">Student login</button><button type="button" data-auth="staff">Clinic staff / Admin</button></div>
     <form id="loginForm" novalidate>
      <label for="lCampus">Campus</label><select id="lCampus"><option>LPU Cavite</option></select>
-     <label for="lNo">Student number</label><input id="lNo" type="text" autocomplete="username" placeholder="2024-00123-CV-0" maxlength="20">
+     <label for="lNo">Student number</label><input id="lNo" type="text" autocomplete="username" placeholder="e.g. 2020-0-00000" maxlength="20">
      <label for="lPw">Password</label><div class="pw"><input id="lPw" type="password" autocomplete="current-password"><button type="button" class="pw-eye" data-eye="lPw" aria-label="Show password"><svg class="ic"><use href="#i-eye"/></svg></button></div>
      <div class="row end tight"><button type="button" class="link" data-auth="forgot">Forgot password?</button></div>
      <div id="loginMsg" class="msg" role="alert"></div>
@@ -90,7 +90,7 @@
      <div class="f2">
       <div><label for="rFirst">First name *</label><input id="rFirst" type="text" autocomplete="given-name" maxlength="40"></div>
       <div><label for="rLast">Last name *</label><input id="rLast" type="text" autocomplete="family-name" maxlength="40"></div>
-      <div><label for="rNo">Student number *</label><input id="rNo" type="text" placeholder="2024-00123-CV-0" maxlength="20" autocomplete="username"></div>
+      <div><label for="rNo">Student number *</label><input id="rNo" type="text" placeholder="e.g. 2020-0-00000" maxlength="20" autocomplete="username"></div>
       <div><label for="rCampus">Campus *</label><select id="rCampus"><option>LPU Cavite</option></select></div>
       <div><label for="rCourse">Course *</label><select id="rCourse"><option>BS Information Technology</option><option>BS Computer Science</option><option>BS Nursing</option><option>BS Accountancy</option><option>BS Business Administration</option><option>BS Hospitality Management</option><option>BS Tourism Management</option><option>BS Psychology</option><option>BS Civil Engineering</option><option>BS Electrical Engineering</option><option>BS Mechanical Engineering</option><option>BS Criminology</option><option>AB Communication</option><option>Other</option></select></div>
       <div><label for="rYear">Year level *</label><select id="rYear"><option>Incoming freshman</option><option>1st Year</option><option>2nd Year</option><option>3rd Year</option><option>4th Year</option><option>5th Year</option></select></div>

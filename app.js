@@ -656,7 +656,8 @@ function saveMail(e) {
 /* ===================== ACCOUNTS & SIGN-IN ===================== */
 // Student accounts live on this device (no server database in this project).
 // The password is never stored: only a PBKDF2-SHA256 hash (150,000 iterations, random 16-byte salt).
-const NO_RE = /^\d{4}-\d{5}-[A-Z]{2}-\d$/;                 // LPU student number, e.g. 2024-00123-CV-0
+// Student number: a 4-digit year then 1–3 dash-separated groups (e.g. 2020-0-00000, 2024-00123-CV-0), or 6–12 plain digits
+const NO_RE = /^(\d{4}(-[A-Z0-9]{1,6}){1,3}|\d{6,12})$/;
 const PH_RE = /^(?:\+?63|0)9\d{9}$/;
 const ACCT_FIELDS = ['first', 'last', 'no', 'campus', 'course', 'year', 'email', 'phone', 'dob', 'sex', 'blood', 'allergies', 'conditions', 'meds', 'ecName', 'ecRel', 'ecPhone'];
 const txt = (v, n) => String(v || '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, n);
@@ -750,7 +751,7 @@ async function register(e) {
   const first = txt(v('rFirst'), 40), last = txt(v('rLast'), 40), no = txt(v('rNo'), 20).toUpperCase();
   const email = normEmail(v('rEmail')), phone = normPhone(v('rPhone')), pw = v('rPw');
   const err = !first || !last ? 'Enter your first and last name.'
-    : !NO_RE.test(no) ? 'Enter your student number like 2024-00123-CV-0.'
+    : !NO_RE.test(no) ? 'Enter your student number as shown on your school ID, e.g. 2020-0-00000.'
     : !email ? 'Enter a valid email address.'
     : !phone ? 'Enter a valid PH mobile number, e.g. 0917 123 4567.'
     : !pwOk(pw) ? 'Use a password with at least 8 characters, including a letter and a number.'

@@ -18,7 +18,7 @@ MediPass is an installable, offline-capable web app (PWA) that lets students sub
 
 | Feature | What it does |
 |---|---|
-| Sign in / register | Separate **Student login** and **Clinic staff** sign-in screens. Students register with their name, student number (`2024-00123-CV-0` format), campus, course, year level, email, contact number and a password (strength meter, terms consent). Passwords are hashed with PBKDF2-SHA256 (150,000 rounds, random salt); 5 wrong tries locks sign-in for 30 seconds. Logout is in the sidebar, the mobile header and the More menu. |
+| Sign in / register | Separate **Student login** and **Clinic staff** sign-in screens. Students register with their name, student number (a 4-digit year plus dash-separated groups, e.g. `2020-0-00000` or `2024-00123-CV-0`), campus, course, year level, email, contact number and a password (strength meter, terms consent). Passwords are hashed with PBKDF2-SHA256 (150,000 rounds, random salt); 5 wrong tries locks sign-in for 30 seconds. Logout is in the sidebar, the mobile header and the More menu. |
 | Document upload + OCR check | Student uploads 5 required documents (JPG, PNG or PDF), and can **remove** an attached file with the trash button (asks to confirm first). Photos are compressed in the browser to fit the 1 MB limit, then the server sends them to OCR.space. Clear documents are auto-accepted; blank or clearly wrong ones are sent back with a reason; borderline and mostly handwritten ones go to clinic staff. Photo tips are shown on the upload screen. |
 | Email updates | Student opts in with an email address. Brevo sends an email after each automatic check and after each staff decision. |
 | Clinic staff review | Staff sign in with a Staff ID + staff code (the code is checked on the server), see the OCR results, and approve or reject. Rejections include a reason that is also emailed to the student. |
@@ -126,7 +126,7 @@ After installing, MediPass opens in its own window without the browser bar.
 ## 6. How to test it
 
 ### Online tests
-0. **Accounts:** Open the site (it starts on the login page) → **Register here** (e.g. student number `2024-00123-CV-0`) → you land on the Dashboard. Logout → sign in with a wrong password (error) → the right one. Profile → Edit details → save; Change password → logout → sign in with the new one.
+0. **Accounts:** Open the site (it starts on the login page) → **Register here** (e.g. student number `2020-0-00000`) → you land on the Dashboard. Logout → sign in with a wrong password (error) → the right one. Profile → Edit details → save; Change password → logout → sign in with the new one.
 1. **Status:** `/api/status` shows all three services as `true`.
 2. **Email opt-in:** Notifications → Email updates → enter your email → tick consent → Save.
 3. **Accepted document:** Documents → Medical certificate → Upload a clear photo of a real or sample medical certificate. Expect **Approved**, an OCR line ("… words read") and **Email sent**. Check the inbox (and spam folder).
