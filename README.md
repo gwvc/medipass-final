@@ -4,7 +4,7 @@ Final Project · Application Development & Emerging Technologies · BSIT 302-WMT
 
 MediPass is an installable, offline-capable web app (PWA) that lets students submit their clinic clearance documents, get them checked automatically, receive SMS updates, and book a clinic slot.
 
-- **Google Cloud Vision API** reads every uploaded document (OCR) and decides whether it is clearly OK, clearly unusable, or needs a staff check.
+- **OCR.space API** reads every uploaded document (OCR) so MediPass can decide whether it is clearly OK, clearly unusable, or needs a staff check.
 - **Twilio API** texts the student the result (accepted / please resubmit / approved by clinic staff).
 - **Voice input** (Web Speech API) for the health notes field.
 - **Offline mode**: the app opens without internet, and uploads made offline are saved and verified automatically when the connection comes back.
@@ -18,7 +18,7 @@ MediPass is an installable, offline-capable web app (PWA) that lets students sub
 
 | Feature | What it does |
 |---|---|
-| Document upload + OCR check | Student uploads 5 required documents (JPG, PNG or PDF). Photos are resized in the browser, then the server sends them to Google Cloud Vision. Clear documents are auto-accepted, unreadable or wrong ones are sent back with a reason, and borderline ones go to clinic staff. |
+| Document upload + OCR check | Student uploads 5 required documents (JPG, PNG or PDF). Photos are compressed in the browser to fit the 1 MB limit, then the server sends them to OCR.space. Clear documents are auto-accepted, unreadable or wrong ones are sent back with a reason, and borderline ones go to clinic staff. |
 | SMS updates | Student opts in with a PH mobile number. Twilio sends a text after each automatic check and after each staff decision. |
 | Clinic staff review | Staff sign in with a staff code (checked on the server), see the OCR results, and approve or reject. Rejections include a reason that is also texted to the student. |
 | Slot booking | Unlocks once all 5 documents are approved. |
@@ -32,7 +32,7 @@ MediPass is an installable, offline-capable web app (PWA) that lets students sub
 ```
  Browser / installed PWA                     Vercel (HTTPS)                         Third-party APIs
  ┌──────────────────────────┐   HTTPS/JSON   ┌───────────────────────────┐  HTTPS   ┌──────────────────────┐
- │ index.html, app.js, CSS  │ ─────────────▶ │ /api/verify   (OCR + SMS) │ ───────▶ │ Google Cloud Vision  │
+ │ index.html, app.js, CSS  │ ─────────────▶ │ /api/verify   (OCR + SMS) │ ───────▶ │ OCR.space            │
  │ service worker (sw.js)   │                │ /api/notify   (staff SMS) │ ───────▶ │ Twilio Messaging     │
  │ localStorage + IndexedDB │ ◀───────────── │ /api/staff    (staff code)│          └──────────────────────┘
  │ Web Speech API (voice)   │                │ /api/status   (config)    │
@@ -41,16 +41,17 @@ MediPass is an installable, offline-capable web app (PWA) that lets students sub
           └──────────────▶ Open-Meteo            Vercel environment variables
 ```
 
-The API keys never reach the browser. The front end only talks to our own `/api/*` functions, and those call Google and Twilio.
+The API keys never reach the browser. The front end only talks to our own `/api/*` functions, and those call OCR.space and Twilio.
 
 ## 3. APIs and how they are accessed
 
-### Google Cloud Vision API (OCR)
-- **Endpoints:** `POST https://vision.googleapis.com/v1/images:annotate` (JPG/PNG) and `POST https://vision.googleapis.com/v1/files:annotate` (PDF, first 5 pages, sent inline).
-- **Feature used:** `DOCUMENT_TEXT_DETECTION` with language hints `en`, `fil`.
-- **Access method (pick one):**
-  - **API key** → `GOOGLE_VISION_API_KEY`, sent in the `X-Goog-Api-Key` header. Simplest.
-  - **Service account (OAuth 2.0)** → `GOOGLE_SERVICE_ACCOUNT_JSON`. The server signs a JWT with the service-account private key, exchanges it at `https://oauth2.googleapis.com/token` for an access token (scope `cloud-vision`), and sends `Authorization: Bearer <token>`. Tokens are cached until they expire.
+### OCR.space API (document reading)
+- **Endpoint:** `POST https://api.ocr.space/parse/image`
+- **Request:** form fields `base64Image` (`data:<type>;base64,…`), `filetype` (`JPG`/`PNG`/`PDF`), `OCREngine=2`, `scale=true`, `detectOrientation=true`.
+- **Access method:** API key (`OCR_SPACE_API_KEY`) sent in the `apikey` HTTP header on every request. The key lives only on the server.
+- **Free plan:** no credit card; 25,000 requests/month, 500/day per IP, 1 MB per file, 3 pages per PDF.
+- **Response used:** `ParsedResults[].ParsedText`. Errors are read from `IsErroredOnProcessing` / `ErrorMessage` (OCR.space often reports errors inside a 200 response).
+- **Why not Google Cloud Vision (the API in the original proposal)?** Vision requires a billing account with a credit/debit card, and the free trial does not accept prepaid cards. OCR.space does the same job (image/PDF → text) with a free key.
 
 ### Twilio Programmable Messaging API (SMS)
 - **Endpoint:** `POST https://api.twilio.com/2010-04-01/Accounts/{AccountSid}/Messages.json`
@@ -59,20 +60,15 @@ The API keys never reach the browser. The front end only talks to our own `/api/
 - The server only sends fixed message templates (`accepted`, `review`, `rejected`, `approved`), so the endpoint can't be used to send arbitrary texts.
 
 ### How they work together
-Upload → **Vision** reads the text → rules decide *accepted / rejected / review* → **Twilio** texts the student the result. Staff decisions on "review" documents also trigger a **Twilio** text.
+Upload → **OCR.space** reads the text → rules decide *accepted / rejected / review* → **Twilio** texts the student the result. Staff decisions on "review" documents also trigger a **Twilio** text.
 
 ## 4. Setup and deployment
 
-You need free accounts on **Google Cloud**, **Twilio** and **Vercel**.
+You need free accounts on **OCR.space**, **Twilio** and **Vercel**. None of them need a credit card.
 
-### 4.1 Google Cloud Vision
-1. Go to https://console.cloud.google.com, create a project (e.g. `medipass`).
-2. Enable billing on the project (Google requires it even for the free monthly quota).
-3. **APIs & Services → Library →** search **Cloud Vision API → Enable**.
-4. **APIs & Services → Credentials → Create credentials → API key.**
-   Click the key → **API restrictions → Restrict key → Cloud Vision API** → Save.
-   Copy the key; this is `GOOGLE_VISION_API_KEY`.
-   *(Service account instead: Credentials → Create service account → Keys → Add key → JSON. Paste the whole JSON on one line as `GOOGLE_SERVICE_ACCOUNT_JSON`.)*
+### 4.1 OCR.space
+1. Go to https://ocr.space/ocrapi → **Register for free API key**.
+2. Enter your email; the key is emailed to you (starts with `K…`). This is `OCR_SPACE_API_KEY`.
 
 ### 4.2 Twilio
 1. Sign up at https://www.twilio.com/try-twilio (trial is fine).
@@ -88,14 +84,14 @@ You need free accounts on **Google Cloud**, **Twilio** and **Vercel**.
 
    | Name | Value |
    |---|---|
-   | `GOOGLE_VISION_API_KEY` | from 4.1 |
+   | `OCR_SPACE_API_KEY` | from 4.1 |
    | `TWILIO_ACCOUNT_SID` | from 4.2 |
    | `TWILIO_AUTH_TOKEN` | from 4.2 |
    | `TWILIO_FROM_NUMBER` | from 4.2 |
    | `STAFF_CODE` | any code you choose, 8+ characters (used for the Review screen) |
 
 4. **Deploy.** Your URL looks like `https://medipass-final.vercel.app`. Put it at the top of this README.
-5. Open `https://YOUR-URL/api/status`. It should show `"vision":true,"twilio":true,"staff":true`.
+5. Open `https://YOUR-URL/api/status`. It should show `"ocr":true,"twilio":true,"staff":true`.
 
 If you change environment variables later, redeploy (Deployments → ⋯ → Redeploy).
 
@@ -138,6 +134,7 @@ After installing, MediPass opens in its own window without the browser bar.
 6. Tap **Speak** while offline. You get a message that voice needs internet, and typing still works.
 
 ### Error-handling tests
+- Upload a PDF over 1 MB, or with more than 3 pages. You get a clear size/page message.
 - Upload a `.txt` renamed to `.jpg`. The browser says the image can't be opened; the server also checks the file signature.
 - Wrong staff code shows "Incorrect staff code" (5 attempts per minute, then rate-limited).
 - Remove a Vercel env var and redeploy. The app shows that the service isn't configured, and uploads stay queued instead of being lost.
@@ -147,7 +144,7 @@ After installing, MediPass opens in its own window without the browser bar.
 - HTTPS everywhere (Vercel + HSTS); `upgrade-insecure-requests`.
 - **No secrets in the repo or the browser.** Keys are Vercel environment variables; `.env` is git-ignored.
 - HTTP security headers in `vercel.json`: Content-Security-Policy (no inline scripts or styles), `X-Content-Type-Options`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (microphone only for this site; camera and location off), `X-Frame-Options: DENY`.
-- Server-side validation: document type whitelist, file type + magic-byte check, 3 MB limit, PH phone format, fixed SMS templates, control characters stripped.
+- Server-side validation: document type whitelist, file type + magic-byte check, 1 MB limit, PH phone format, fixed SMS templates, control characters stripped.
 - Origin check on every POST endpoint, best-effort rate limiting, and constant-time staff-code comparison.
 - All user text shown on screen is HTML-escaped; data read back from localStorage is validated.
 - Microphone permission is requested only after tapping Speak; SMS needs explicit consent.
@@ -159,7 +156,8 @@ After installing, MediPass opens in its own window without the browser bar.
 - Student data lives on the device (localStorage/IndexedDB), so staff review works on the same device in this demo. A production version would use a database and real accounts (the proposal lists Auth0 + MySQL).
 - The staff code is a shared secret, not per-user login.
 - Rate limiting is per serverless instance (best-effort), not global.
-- OCR rules are keyword-based; staff can always overrule them.
+- OCR rules are keyword-based; staff can always overrule them. OCR.space gives no confidence score, so blurriness is judged by how much text was read.
+- OCR.space free plan: 1 MB per file and 3 PDF pages; free-tier servers are in the US.
 - Twilio trial accounts only send to verified numbers, and messages start with a "Sent from your Twilio trial account" prefix.
 - Voice input needs Chrome, Edge or Safari plus an internet connection (Firefox has no Web Speech recognition).
 
@@ -172,13 +170,13 @@ app.js                Front-end logic: uploads, offline queue, SMS opt-in, staff
 sw.js                 Service worker (offline caching)
 manifest.webmanifest  PWA manifest
 icons/                App icons (any + maskable + Apple)
-api/verify.js         POST: Vision OCR → verdict → Twilio SMS
+api/verify.js         POST: OCR.space → verdict → Twilio SMS
 api/notify.js         POST: staff decision SMS (needs staff code)
 api/staff.js          POST: checks the staff code
 api/status.js         GET: which services are configured
-lib/                  Shared server code (vision.js, twilio.js, validate.js, http.js)
+lib/                  Shared server code (ocr.js, rules.js, twilio.js, validate.js, http.js)
 scripts/dev-server.js Local server that mimics Vercel
-tests/api.test.js     Automated tests (fake Google/Twilio)
+tests/api.test.js     Automated tests (fake OCR.space/Twilio)
 vercel.json           Security headers + function settings
 .env.example          List of environment variables
 ```

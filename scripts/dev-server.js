@@ -46,7 +46,7 @@ const server = http.createServer(async (req, res) => {
     if (!existsSync(file)) { res.statusCode = 404; return res.end('{"error":"NOT_FOUND"}'); }
     if (req.headers['content-type']?.includes('application/json')) {
       const chunks = []; let size = 0;
-      for await (const c of req) { size += c.length; if (size > 4_500_000) { res.statusCode = 413; return res.end('{"error":"TOO_LARGE","message":"File is too large. The limit is 3 MB."}'); } chunks.push(c); }
+      for await (const c of req) { size += c.length; if (size > 4_500_000) { res.statusCode = 413; return res.end('{"error":"TOO_LARGE","message":"File is too large. The limit is 1 MB."}'); } chunks.push(c); }
       try { req.body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}; }
       catch { res.statusCode = 400; return res.end('{"error":"BAD_JSON","message":"Invalid request."}'); }
     }

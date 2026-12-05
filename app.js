@@ -86,7 +86,7 @@ function render() {
   const reviewable = DOCS.filter(d => ['Review', 'Approved', 'Rejected'].includes(st(d)));
   $('#adminList').innerHTML = reviewable.map(d => {
     const i = DOCS.indexOf(d), x = S.docs[d], t = st(d);
-    const info = x.ocr ? `${x.ocr.words} words · ${x.ocr.confidence !== null ? Math.round(x.ocr.confidence * 100) + '% conf.' : 'no conf.'}${x.ocr.matched.length ? ' · found: ' + esc(x.ocr.matched.join(', ')) : ''}` : '';
+    const info = x.ocr ? `${x.ocr.words} words read${x.ocr.confidence !== null ? ' · ' + Math.round(x.ocr.confidence * 100) + '% conf.' : ''}${x.ocr.matched.length ? ' · found: ' + esc(x.ocr.matched.join(', ')) : ''}` : '';
     return `<div class="doc"><div class="info">${esc(d)}<small>Student file · ${esc(x.name)}</small>${info ? `<small class="ocr">${info}</small>` : ''}${x.reason ? `<small class="reason">${esc(x.reason)}</small>` : ''}</div>
       <span class="tag ${t}">${LABEL[t] || t}</span>
       <div class="acts">${t !== 'Approved' ? `<button type="button" data-ap="${i}">Approve</button>` : ''}${t !== 'Rejected' ? `<button class="ghost" type="button" data-rj="${i}">Reject</button>` : ''}</div></div>`;
@@ -137,7 +137,7 @@ async function checkServices() {
     if (status !== 200) throw new Error();
     services = data;
     const warn = [];
-    if (!data.vision) warn.push('Document verification (Google Cloud Vision) is not configured on the server yet, so uploads will wait in the queue.');
+    if (!data.ocr) warn.push('Document verification (OCR.space) is not configured on the server yet, so uploads will wait in the queue.');
     $('#svcWarn').textContent = warn.join(' ');
     $('#svcWarn').hidden = !warn.length;
     if (!data.twilio) msg('#smsStat', 'SMS sending is not configured on the server yet. You can still save your number.', 'warn');
@@ -166,7 +166,8 @@ const idb = (() => {
   };
 })();
 
-const MAX_PDF = 3 * 1024 * 1024, MAX_IMG_IN = 15 * 1024 * 1024, MAX_SIDE = 2000;
+// The OCR service accepts files up to 1 MB, so photos are compressed until they fit.
+const MAX_FILE = 1024 * 1024, TARGET = 950 * 1024, MAX_IMG_IN = 15 * 1024 * 1024, MAX_SIDE = 1800;
 
 const blobToB64 = b => new Promise((res, rej) => {
   const fr = new FileReader();
@@ -175,23 +176,28 @@ const blobToB64 = b => new Promise((res, rej) => {
   fr.readAsDataURL(b);
 });
 
-// Photos are shrunk to max 2000px JPEG: smaller upload, still sharp enough for OCR.
+// Photos are shrunk (max 1800px, then lower quality/size if needed) to fit under 1 MB but stay sharp enough for OCR.
 async function prepare(file) {
   if (file.type === 'application/pdf') {
-    if (file.size > MAX_PDF) throw new Error('PDF is too large. The limit is 3 MB. Try a photo of the page instead.');
+    if (file.size > MAX_FILE) throw new Error('PDF is too large. The limit is 1 MB. Try a photo of the page instead.');
     return { mimeType: 'application/pdf', content: await blobToB64(file) };
   }
   if (file.size > MAX_IMG_IN) throw new Error('Image is too large (max 15 MB before resizing).');
   let bmp;
   try { bmp = await createImageBitmap(file); } catch { throw new Error('This image could not be opened. It may be damaged; try another photo.'); }
-  const k = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+  let side = Math.min(MAX_SIDE, Math.max(bmp.width, bmp.height)), q = 0.85, blob = null;
   const c = document.createElement('canvas');
-  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  for (let i = 0; i < 8; i++) {
+    const k = side / Math.max(bmp.width, bmp.height);
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    blob = await new Promise(r => c.toBlob(r, 'image/jpeg', q));
+    if (!blob) throw new Error('Could not process this image.');
+    if (blob.size <= TARGET) break;
+    if (q > 0.6) q -= 0.1; else side = Math.round(side * 0.8);
+  }
   bmp.close && bmp.close();
-  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
-  if (!blob) throw new Error('Could not process this image.');
-  if (blob.size > MAX_PDF) throw new Error('Image is still too large after resizing.');
+  if (blob.size > MAX_FILE) throw new Error('Image is still too large after compressing. Try cropping it to just the document.');
   return { mimeType: 'image/jpeg', content: await blobToB64(blob) };
 }
 
@@ -218,7 +224,7 @@ async function processQueue() {
       if (!navigator.onLine) break;
       const d = item.docType;
       if (!DOCS.includes(d)) { await idb.del(d); continue; }
-      S.docs[d] = { ...(S.docs[d] || {}), name: item.name, status: 'Checking', note: 'Reading your document with Google Cloud Vision…' };
+      S.docs[d] = { ...(S.docs[d] || {}), name: item.name, status: 'Checking', note: 'Reading your document (OCR)…' };
       delete S.docs[d].reason; delete S.docs[d].smsLine;
       render();
       let r;

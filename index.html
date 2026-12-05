@@ -67,7 +67,7 @@
   </div>
 
   <div class="card"><h2>🔒 Privacy</h2>
-   <p class="muted">Your document list, booking, notes and phone number are kept on this device. When you upload a document, it is sent over HTTPS to the MediPass server, which asks Google Cloud Vision to read it. MediPass does not store the file or its text. Your phone number is sent to Twilio only to deliver texts you agreed to. No student number, password or location is collected.</p>
+   <p class="muted">Your document list, booking, notes and phone number are kept on this device. When you upload a document, it is sent over HTTPS to the MediPass server, which asks the OCR.space service to read its text. MediPass does not store the file or its text. Your phone number is sent to Twilio only to deliver texts you agreed to. No student number, password or location is collected.</p>
    <button class="ghost" id="wipe" type="button">Delete all my data</button>
   </div>
  </section>
@@ -77,7 +77,7 @@
   <div class="card"><h2 id="docsTitle">Required documents</h2>
    <div id="svcWarn" class="msg warn" hidden></div>
    <div id="docList"></div>
-   <p class="muted mt">JPG, PNG or PDF. Photos are resized automatically; PDFs up to 3 MB. Each file is read by Google Cloud Vision: clear documents are accepted right away, unclear ones are sent back with a reason, and anything in between goes to clinic staff.</p>
+   <p class="muted mt">JPG, PNG or PDF. Photos are compressed automatically; PDFs up to 1 MB and 3 pages. Each file is read by OCR (OCR.space): clear documents are accepted right away, unclear ones are sent back with a reason, and anything in between goes to clinic staff.</p>
    <div class="row" id="retryRow" hidden><button class="ghost" id="retry" type="button">Retry waiting uploads now</button></div>
   </div>
   <input type="file" id="file" accept=".pdf,.jpg,.jpeg,.png,image/jpeg,image/png,application/pdf" hidden>
