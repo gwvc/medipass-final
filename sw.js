@@ -3,7 +3,7 @@
 //  - Pages: network first, cached index.html as fallback.
 //  - Static files: stale-while-revalidate (fast from cache, refreshed in the background).
 //  - /api/* and other sites (weather API): never cached. When offline they get a JSON 503 the app understands.
-const CACHE = 'medipass-final-v8';
+const CACHE = 'medipass-final-v9';
 const SHELL = [
   './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png',

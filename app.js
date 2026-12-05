@@ -684,7 +684,6 @@ const SIDE = {
     <ul class="auth-feats"><li>${icon('file')}Review and approve student health documents</li><li>${icon('cal')}Manage clinic appointment slots and schedules</li><li>${icon('shield')}Issue final health clearance to students</li></ul>`,
 };
 function showAuth(mode = 'login') {
-  if (mode === 'login' && !A) mode = 'register';
   document.body.classList.add('signed-out');
   $('#auth').hidden = false; $('#shell').hidden = true; $('#bNav').hidden = true;
   $('#auth').dataset.mode = mode;
@@ -739,7 +738,7 @@ async function login(e) {
   if (Date.now() < lock) return msg('#loginMsg', `Too many attempts. Try again in ${Math.ceil((lock - Date.now()) / 1000)} seconds.`, 'err');
   const no = txt($('#lNo').value, 20).toUpperCase(), pw = $('#lPw').value;
   if (!no || !pw) return msg('#loginMsg', 'Enter your student number and password.', 'err');
-  if (!A) return msg('#loginMsg', 'No account on this device yet. Register first.', 'err');
+  if (!A) return msg('#loginMsg', 'No account found on this device yet. Tap "Register here" below to create one.', 'err');
   msg('#loginMsg', 'Signing in…', 'info');
   const ok = A.no === no && sameStr(await hashPw(pw, A.salt, A.iter), A.hash);
   if (!ok) {
@@ -898,14 +897,14 @@ document.addEventListener('click', e => {
   if (t.dataset.eye) { const i = $('#' + t.dataset.eye); i.type = i.type === 'password' ? 'text' : 'password'; }
   if (t.id === 'profEditBtn') openEdit();
   if (t.id === 'profCancel') { editing = false; render(); }
-  if (t.id === 'resetDevice' && confirm('Reset MediPass on this device? Your account and saved data on this device will be deleted.')) { wipeLocal(); showAuth('register'); toast('MediPass was reset on this device.'); }
+  if (t.id === 'resetDevice' && confirm('Reset MediPass on this device? Your account and saved data on this device will be deleted.')) { wipeLocal(); showAuth('login'); toast('MediPass was reset on this device.'); }
   // dashboard
   if (t.id === 'refresh') loadAdvisory();
   if (t.id === 'retry') processQueue();
   if (t.id === 'mic') toggleVoice();
   if (t.id === 'mailOff') { S.mail = null; save(); $('#email').value = ''; $('#consent').checked = false; mailUI(); msg('#mailStat', 'Email updates turned off and your address was removed from this device.', 'info'); }
   if (t.id === 'wipe' && confirm('Delete your MediPass account and all its data on this device (documents, waiting uploads, booking, notes, notifications)?')) {
-    wipeLocal(); showAuth('register'); toast('Your account and data were deleted from this device.', 'ok');
+    wipeLocal(); showAuth('login'); toast('Your account and data were deleted from this device.', 'ok');
   }
   if (t.id === 'saveNote') {
     const v = $('#note').value.trim().slice(0, 1000);
@@ -1055,6 +1054,6 @@ if ('serviceWorker' in navigator) addEventListener('load', () => navigator.servi
 
 net(); $('#cloc').value = LOC(); fillStaffForm(); msgInstall(); showNote();
 if (S.admin && staffCode()) enterApp();
-else { if (S.admin) { S.admin = false; save(); } if (studentSignedIn()) enterApp(); else showAuth(A ? 'login' : 'register'); }
+else { if (S.admin) { S.admin = false; save(); } if (studentSignedIn()) enterApp(); else showAuth('login'); }
 if (!SR) say('Voice input is not available in this browser. You can type your note instead.', 'warn');
 loadAdvisory();
