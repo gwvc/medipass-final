@@ -17,7 +17,7 @@ const load = () => { try { return JSON.parse(localStorage.getItem('mp')) || {}; 
 
 // Never trust what comes out of localStorage: whitelist statuses, cap lengths, check types.
 function clean(o) {
-  const r = { docs: {}, booking: null, admin: false, note: null, mail: null };
+  const r = { docs: {}, booking: null, admin: false, note: null, mail: null, profile: { name: '' }, inbox: [], cleared: null, slots: { timesOff: [], datesOff: [] }, clinic: { location: '' } };
   try {
     for (const d of DOCS) {
       const x = o.docs && o.docs[d];
@@ -38,6 +38,16 @@ function clean(o) {
     if (o.note && typeof o.note.text === 'string') r.note = { text: o.note.text.slice(0, 1000), at: Number(o.note.at) || Date.now() };
     if (o.mail && normEmail(o.mail.email) && o.mail.consent === true) r.mail = { email: normEmail(o.mail.email), consent: true };
     r.admin = !!o.admin;
+    const txt = (v, n) => String(v || '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, n);
+    if (o.profile) r.profile.name = txt(o.profile.name, 60);
+    if (o.clinic) r.clinic.location = txt(o.clinic.location, 60);
+    if (Array.isArray(o.inbox)) r.inbox = o.inbox.slice(0, 40).filter(n => n && typeof n.t === 'string')
+      .map(n => ({ t: n.t.slice(0, 200), k: ['ok', 'err', 'warn', 'info'].includes(n.k) ? n.k : 'info', at: Number(n.at) || Date.now(), read: !!n.read }));
+    if (o.cleared && Number(o.cleared.at)) r.cleared = { at: Number(o.cleared.at) };
+    if (o.slots) {
+      if (Array.isArray(o.slots.timesOff)) r.slots.timesOff = o.slots.timesOff.filter(t => SLOTS.includes(t));
+      if (Array.isArray(o.slots.datesOff)) r.slots.datesOff = o.slots.datesOff.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(0, 60);
+    }
   } catch { /* fall back to empty state */ }
   return r;
 }
@@ -66,26 +76,60 @@ const wordsTxt = n => n + (n === 1 ? ' word' : ' words');
 const count = s => DOCS.filter(d => st(d) === s).length;
 const fmtDate = iso => new Date(iso + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' });
 
-/* ===================== VIEWS ===================== */
+/* ===================== NAVIGATION ===================== */
+const NAV = {
+  student: [[null, [['dash', 'grid', 'Dashboard'], ['docs', 'upload', 'Submit documents'], ['clearance', 'clip', 'My clearance'], ['book', 'cal', 'Book slot'], ['appt', 'qr', 'My appointment'], ['notif', 'bell', 'Notifications'], ['profile', 'user', 'My profile']]]],
+  staff: [['Main', [['sdash', 'grid', 'Dashboard'], ['students', 'users', 'All students'], ['admin', 'review', 'Document review']]],
+          ['Schedule', [['appts', 'cal', 'Appointments'], ['slots', 'clock', 'Manage slots']]],
+          ['Records', [['clearances', 'award', 'Clearances'], ['settings', 'gear', 'Settings']]]],
+};
+const BOTTOM = { student: ['dash', 'docs', 'book', 'notif', 'more'], staff: ['sdash', 'admin', 'appts', 'more'] };
+const SHORT = { docs: 'Documents', book: 'Book slot', notif: 'Alerts', admin: 'Review', appts: 'Appointments', more: 'More', dash: 'Dashboard', sdash: 'Dashboard' };
 const VIEWS = {
   dash: ['Dashboard', 'Your clinic pre-clearance at a glance'],
   docs: ['Submit documents', 'Upload the clinic-required health documents for your enrollment clearance'],
+  clearance: ['My clearance', 'Everything you need to finish your clinic pre-clearance'],
   book: ['Book a clinic slot', 'Choose your preferred date and time for final verification'],
+  appt: ['My appointment', 'Show this at the clinic on the day of your visit'],
+  notif: ['Notifications', 'Updates about your documents and appointment'],
+  profile: ['My profile', 'Your details, app install and privacy'],
+  sdash: ['Dashboard', 'Clinic overview for today'],
+  students: ['All students', 'Students and their clearance progress'],
   admin: ['Document review', 'Check the documents the automatic OCR check couldn\'t decide on'],
+  appts: ['Appointments', 'Booked clinic visits'],
+  slots: ['Manage slots', 'Open or close booking dates and times'],
+  clearances: ['Clearances', 'Mark students as cleared after their clinic visit'],
+  settings: ['Settings', 'Clinic details and server status'],
+  more: ['More', 'All pages'],
 };
+const role = () => (S.admin ? 'staff' : 'student');
+const allowed = v => v === 'more' || NAV[role()].some(([, items]) => items.some(i => i[0] === v));
+const home = () => (S.admin ? 'sdash' : 'dash');
+const unread = () => S.inbox.filter(n => !n.read).length;
+
+function buildNav() {
+  const r = role(), u = unread();
+  const badge = v => (v === 'notif' && u ? `<span class="badge">${u > 9 ? '9+' : u}</span>` : '');
+  $('#sideNav').innerHTML = NAV[r].map(([sec, items]) => (sec ? `<div class="nav-sec">${sec}</div>` : '') +
+    items.map(([v, ic, t]) => `<button type="button" data-v="${v}" class="${v === view ? 'on' : ''}"${v === view ? ' aria-current="page"' : ''}>${icon(ic)}<span>${t}</span>${badge(v)}</button>`).join('')).join('');
+  $('#bNav').innerHTML = BOTTOM[r].map(v => {
+    const it = NAV[r].flatMap(([, items]) => items).find(i => i[0] === v) || ['more', 'more', 'More'];
+    return `<button type="button" data-v="${v}" class="${v === view ? 'on' : ''}"${v === view ? ' aria-current="page"' : ''}>${icon(it[1])}${SHORT[v] || it[2]}${badge(v)}</button>`;
+  }).join('');
+  $('#moreList').innerHTML = NAV[r].map(([sec, items]) => (sec ? `<div class="nav-sec dark">${sec}</div>` : '') +
+    items.map(([v, ic, t]) => `<button type="button" data-v="${v}">${icon(ic)}<span>${t}</span>${badge(v)}${icon('chev-r', 'go')}</button>`).join('')).join('') +
+    `<button type="button" class="js-role">${icon(S.admin ? 'logout' : 'login')}<span>${S.admin ? 'Logout (back to student view)' : 'Clinic staff sign-in'}</span>${icon('chev-r', 'go')}</button>`;
+}
+
 let view = 'dash';
 function show(v) {
-  if (!VIEWS[v] || (v === 'admin' && !S.admin)) v = 'dash';
+  if (!VIEWS[v] || !allowed(v)) v = home();
   view = v;
   $$('.view').forEach(x => x.classList.toggle('on', x.id === v));
-  $$('[data-v]').forEach(b => {
-    if (!b.closest('nav')) return;
-    const on = b.dataset.v === v;
-    b.classList.toggle('on', on);
-    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
-  });
   $('#pageTitle').textContent = VIEWS[v][0];
   $('#pageSub').textContent = VIEWS[v][1];
+  if (v === 'notif' && unread()) { render(); S.inbox.forEach(n => { n.read = true; }); save(); buildNav(); }
+  else buildNav();
   window.scrollTo(0, 0);
 }
 
@@ -93,12 +137,17 @@ function show(v) {
 let selDoc = null;               // document chosen in "Upload a document"
 let rejecting = null;            // document whose inline rejection box is open (staff)
 let cal = null, selDate = null, selTime = null;   // booking calendar state
+const LOC = () => S.clinic.location || 'LPU Cavite Clinic';
+const studentName = () => S.profile.name || 'Student';
+const initials = n => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'ST';
+const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : new Date(t).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }); };
+const KIND_IC = { ok: 'check-c', err: 'alert', warn: 'alert', info: 'info' };
 
 function render() {
   const a = approved(), s = submitted(), rej = count('Rejected');
 
   // --- stepper ---
-  const done = [!!S.note, s === 5, a === 5, !!S.booking, !!S.booking && a === 5];
+  const done = [!!S.note, s === 5, a === 5, !!S.booking, !!S.cleared];
   const now = done.indexOf(false);
   $('#steps').innerHTML = ['Health form', 'Upload docs', 'Clinic review', 'Book slot', 'Cleared'].map((t, i) =>
     `<li class="${done[i] ? 'done' : i === now ? 'now' : ''}"><span class="c">${done[i] ? icon('check') : i + 1}</span>${t}</li>`).join('');
@@ -117,6 +166,7 @@ function render() {
 
   // --- action required ---
   const acts = [];
+  if (S.cleared) acts.push(`<div class="alert ok">${icon('award')}<span>You're cleared! Clinic staff completed your pre-clearance.</span></div>`);
   for (const d of DOCS) {
     const x = S.docs[d], t = st(d);
     if (t === 'Rejected') acts.push(`<div class="alert warn">${icon('alert')}<span>Your ${esc(d.toLowerCase())} needs to be resubmitted${x.reason ? ': ' + esc(x.reason) : '.'}</span></div>`);
@@ -131,10 +181,16 @@ function render() {
 
   // --- clinic slot summary ---
   $('#slotCard').innerHTML = S.booking
-    ? `<div class="kv"><div class="r"><span>Date</span><span>${esc(S.booking.label)}</span></div><div class="r"><span>Time</span><span>${esc(S.booking.time)}</span></div><div class="r"><span>Location</span><span>LPU Cavite Clinic</span></div></div>`
+    ? `<div class="kv"><div class="r"><span>Date</span><span>${esc(S.booking.label)}</span></div><div class="r"><span>Time</span><span>${esc(S.booking.time)}</span></div><div class="r"><span>Location</span><span>${esc(LOC())}</span></div></div><div class="row"><button class="btn ghost sm" type="button" data-v="appt">${icon('qr')}View my appointment</button></div>`
     : a === 5
       ? `<p class="muted">All documents are approved. You can book your clinic slot now.</p><button class="btn sm" type="button" data-v="book">Book a slot</button>`
       : `<p class="muted">Slot booking is available once all documents are approved by the clinic.</p><div class="note">${icon('info')}<span>${5 - a} document${5 - a === 1 ? '' : 's'} remaining</span></div>`;
+
+  // --- notifications (dashboard preview + full list) ---
+  const item = n => `<div class="ib${n.read ? '' : ' new'}"><span class="ib-ic ${n.k}">${icon(KIND_IC[n.k] || 'info')}</span><div class="li-main"><div class="ib-t">${esc(n.t)}</div><div class="li-s">${ago(n.at)}</div></div></div>`;
+  $('#dashInbox').innerHTML = S.inbox.slice(0, 3).map(item).join('') || `<p class="muted">No updates yet. You'll see document results and booking updates here.</p>`;
+  $('#inboxList').innerHTML = S.inbox.map(item).join('') || `<div class="alert plain">${icon('bell')}<span>No notifications yet.</span></div>`;
+  $('#clearInbox').hidden = !S.inbox.length;
 
   // --- upload card ---
   if (!DOCS.includes(selDoc)) selDoc = DOCS.find(d => st(d) !== 'Approved') || DOCS[0];
@@ -144,8 +200,7 @@ function render() {
   // --- required documents list ---
   $('#docList').innerHTML = DOCS.map((d, i) => {
     const x = S.docs[d], t = st(d);
-    const lines = [x ? esc(x.name) : HINT[d]];
-    const sub = [`<div class="li-s">${lines[0]}</div>`];
+    const sub = [`<div class="li-s">${x ? esc(x.name) : HINT[d]}</div>`];
     if (x && x.reason) sub.push(`<div class="li-s bad">${t === 'Rejected' ? 'Resubmit: ' : ''}${esc(x.reason)}</div>`);
     if (x && x.note) sub.push(`<div class="li-s">${esc(x.note)}</div>`);
     if (x && x.ocr) sub.push(`<div class="li-s">OCR: ${wordsTxt(x.ocr.words)} read${x.source === 'staff' ? ' · decided by clinic staff' : x.source === 'auto' ? ' · automatic check' : ''}</div>`);
@@ -155,9 +210,103 @@ function render() {
   }).join('');
   $('#retryRow').hidden = !DOCS.some(d => st(d) === 'Queued');
 
+  renderClearance(a, s);
+  renderAppt();
   renderAdmin(a, s);
   renderBook(a);
+  renderStaff(a, s);
+  userUI();
+  buildNav();
 }
+
+function renderClearance(a, s) {
+  $('#clrStatus').innerHTML = S.cleared
+    ? `<div class="hero ok">${icon('award')}<div><b>You're cleared!</b><span>Clinic staff marked your pre-clearance as complete on ${esc(new Date(S.cleared.at).toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric' }))}.</span></div></div>`
+    : `<div class="hero">${icon('clip')}<div><b>Not cleared yet</b><span>${[!!S.note, s === 5, a === 5, !!S.booking].filter(Boolean).length} of 5 requirements done. Finish the steps below.</span></div></div>`;
+  const steps = [
+    ['Health notes for the clinic', !!S.note, S.note ? 'Saved' : 'Describe symptoms, allergies or medications (below)', null],
+    ['Upload all 5 documents', s === 5, `${s} of 5 uploaded`, 'docs'],
+    ['Documents approved', a === 5, `${a} of 5 approved`, 'docs'],
+    ['Clinic slot booked', !!S.booking, S.booking ? `${S.booking.label}, ${S.booking.time}` : a === 5 ? 'Ready to book' : 'Unlocks when all documents are approved', a === 5 && !S.booking ? 'book' : null],
+    ['Clinic visit and clearance', !!S.cleared, S.cleared ? 'Cleared by clinic staff' : 'Done by clinic staff at your visit', null],
+  ];
+  $('#clrSteps').innerHTML = steps.map(([t, ok, sub, go]) => `<div class="li"><span class="ib-ic ${ok ? 'ok' : 'gray'}">${icon(ok ? 'check' : 'clock')}</span><div class="li-main"><div class="li-t">${t}</div><div class="li-s">${esc(sub)}</div></div>${go && !ok ? `<button class="btn ghost sm" type="button" data-v="${go}">Go</button>` : ''}</div>`).join('');
+}
+
+function renderAppt() {
+  const b = S.booking;
+  $('#apptBody').innerHTML = !b
+    ? `<div class="card"><div class="alert plain">${icon('qr')}<span>You don't have an appointment yet.${approved() === 5 ? '' : ' Booking unlocks once all 5 documents are approved.'}</span></div><div class="row"><button class="btn" type="button" data-v="${approved() === 5 ? 'book' : 'docs'}">${approved() === 5 ? 'Book a slot' : 'Go to documents'}</button></div></div>`
+    : `<div class="grid g-cal"><div class="card pass">
+        <div class="pass-h"><div class="brand-ic">${icon('shield')}</div><div><b>MediPass clinic visit</b><span>${esc(LOC())}</span></div>${S.cleared ? '<span class="pill green">Cleared</span>' : '<span class="pill blue">Upcoming</span>'}</div>
+        <div class="pass-big">${esc(b.label)}</div><div class="pass-time">${esc(b.time)}</div>
+        <div class="pass-ref"><small>Reference code</small><b>${esc(refCode(b))}</b></div>
+        <div class="kv"><div class="r"><span>Name</span><span>${esc(studentName())}</span></div><div class="r"><span>Documents</span><span>${approved()} of 5 approved</span></div><div class="r"><span>Bring</span><span>School ID</span></div></div>
+      </div>
+      <div class="stack"><div class="card"><div class="card-h"><h2>${icon('info')}Before your visit</h2></div><p class="muted">Arrive 10 minutes early and show this page (it works offline). If you can't make it, cancel so the slot opens up for other students.</p>
+        <div class="row"><button class="btn ghost" type="button" data-v="book">Change date or time</button><button class="btn soft-red" type="button" id="cancel">Cancel appointment</button></div></div></div></div>`;
+}
+const refCode = b => 'MP-' + b.date.replace(/-/g, '').slice(2) + '-' + b.time.replace(/[^0-9]/g, '').padStart(4, '0') + (b.time.includes('PM') ? 'P' : 'A');
+
+function renderStaff(a, s) {
+  const rv = count('Review'), rej = count('Rejected');
+  $('#sStats').innerHTML = `
+    <div class="stat"><small>Waiting for review</small><b>${rv}</b>${rv ? '<span class="pill amber">Needs action</span>' : '<span class="pill green">All clear</span>'}</div>
+    <div class="stat"><small>Documents approved</small><b>${a} / 5</b><span class="pill ${a === 5 ? 'green' : 'gray'}">${a === 5 ? 'Complete' : 'In progress'}</span></div>
+    <div class="stat"><small>Resubmissions requested</small><b>${rej}</b><span class="pill ${rej ? 'red' : 'gray'}">${rej ? 'Waiting for student' : 'None'}</span></div>
+    <div class="stat"><small>Appointments</small><b>${S.booking ? 1 : 0}</b><span class="pill ${S.booking ? 'blue' : 'gray'}">${S.booking ? 'Booked' : 'None'}</span></div>`;
+  const needs = DOCS.filter(d => st(d) === 'Review');
+  $('#sNeeds').innerHTML = needs.length
+    ? `<div class="list">${needs.map(d => `<div class="li"><span class="rv-ic amber">${icon('file')}</span><div class="li-main"><div class="li-t">${esc(d)}</div><div class="li-s">${esc(studentName())} · ${esc(S.docs[d].reason || '')}</div></div><button class="btn ghost sm" type="button" data-v="admin">Review</button></div>`).join('')}</div>`
+    : `<div class="alert ok">${icon('check-c')}<span>No documents are waiting for your decision.</span></div>`;
+  $('#sNext').innerHTML = S.booking
+    ? `<div class="kv"><div class="r"><span>Student</span><span>${esc(studentName())}</span></div><div class="r"><span>Date</span><span>${esc(S.booking.label)}</span></div><div class="r"><span>Time</span><span>${esc(S.booking.time)}</span></div><div class="r"><span>Status</span><span>${S.cleared ? '<span class="pill green">Cleared</span>' : '<span class="pill blue">Upcoming</span>'}</span></div></div>`
+    : `<p class="muted">No appointments booked yet.</p>`;
+
+  const status = S.cleared ? '<span class="pill green">Cleared</span>' : a === 5 ? '<span class="pill blue">Documents approved</span>' : rej ? '<span class="pill red">Resubmission requested</span>' : rv ? '<span class="pill amber">Under review</span>' : s ? '<span class="pill gray">In progress</span>' : '<span class="pill gray">Not started</span>';
+  $('#studentTable').innerHTML = `<div class="tbl"><div class="tr th"><span>Student</span><span>Documents</span><span>Status</span><span>Appointment</span><span></span></div>
+    <div class="tr"><span class="who"><span class="av soft">${esc(initials(studentName()))}</span>${esc(studentName())}</span><span>${s} of 5 · ${a} approved</span><span>${status}</span><span>${S.booking ? esc(S.booking.label + ', ' + S.booking.time) : '—'}</span><span><button class="btn ghost sm" type="button" data-v="admin">Review</button></span></div></div>`;
+
+  $('#apptsList').innerHTML = S.booking
+    ? `<div class="rv"><div class="rv-top"><span class="av soft">${esc(initials(studentName()))}</span><div class="li-main"><div class="li-t">${esc(studentName())} ${S.cleared ? '<span class="pill green">Cleared</span>' : '<span class="pill blue">Upcoming</span>'}</div><div class="li-s">${esc(S.booking.label)} · ${esc(S.booking.time)} · Ref ${esc(refCode(S.booking))}</div></div>
+       <div class="li-acts">${S.cleared ? '' : `<button class="btn ghost sm" type="button" data-v="clearances">Clear student</button>`}<button class="btn soft-red sm" type="button" id="staffCancelAppt">Cancel</button></div></div></div>`
+    : `<div class="alert plain">${icon('cal')}<span>No appointments booked yet.</span></div>`;
+
+  const dates = nextWeekdays(10);
+  $('#slotTimes').innerHTML = SLOTS.map(t => { const off = S.slots.timesOff.includes(t); return `<button type="button" data-slot-t="${t}" class="${off ? 'closed' : 'open'}" aria-pressed="${!off}">${t}<small>${off ? 'Closed' : 'Open'}</small></button>`; }).join('');
+  $('#slotDays').innerHTML = dates.map(d => { const off = S.slots.datesOff.includes(d); return `<button type="button" data-slot-d="${d}" class="${off ? 'closed' : 'open'}" aria-pressed="${!off}">${new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' })}<small>${off ? 'Closed' : 'Open'}</small></button>`; }).join('');
+
+  const ready = a === 5 && !!S.booking;
+  const req = [['Health notes saved', !!S.note], ['All 5 documents approved', a === 5], ['Clinic visit booked', !!S.booking]];
+  $('#clrList').innerHTML = `<div class="rv"><div class="rv-top"><span class="av soft">${esc(initials(studentName()))}</span><div class="li-main"><div class="li-t">${esc(studentName())} ${S.cleared ? '<span class="pill green">Cleared</span>' : '<span class="pill gray">Not cleared</span>'}</div>
+      <div class="li-s">${req.map(([t, ok]) => `${ok ? '✓' : '○'} ${t}`).join(' · ')}</div></div>
+      <div class="li-acts">${S.cleared ? `<button class="btn ghost sm" type="button" id="unclear">Undo</button>` : `<button class="btn soft-green sm" type="button" id="clearBtn" ${ready ? '' : 'disabled'}>${icon('award')}Mark as cleared</button>`}</div></div>
+      ${S.cleared ? `<div class="rv-bar green">${icon('check-c')}Cleared on ${esc(new Date(S.cleared.at).toLocaleString())}</div>` : ready ? `<div class="rv-bar amber">${icon('info')}Ready: mark as cleared after the student's clinic visit.</div>` : `<div class="rv-bar">${icon('clock')}Can be cleared once all documents are approved and a visit is booked.</div>`}</div>`;
+
+  const svc = services;
+  $('#svcList').innerHTML = svc
+    ? [['Document OCR (OCR.space)', svc.ocr], ['Email updates (Brevo)', svc.email], ['Staff sign-in code', svc.staff]].map(([t, ok]) => `<div class="r"><span>${t}</span><span><span class="pill ${ok ? 'green' : 'red'}">${ok ? 'Configured' : 'Not configured'}</span></span></div>`).join('')
+    : `<p class="muted">Status not checked yet (needs internet).</p>`;
+}
+
+function userUI() {
+  const a = !!S.admin;
+  $$('.js-av').forEach(x => { x.textContent = a ? 'CS' : initials(studentName()); });
+  $$('.js-uname').forEach(x => { x.textContent = a ? 'Clinic Staff' : studentName(); });
+  $$('.js-usub').forEach(x => { x.textContent = a ? 'Clinic Nurse · LPU Cavite' : 'On this device'; });
+}
+
+/* --- notifications --- */
+function notify(t, k = 'info') {
+  S.inbox.unshift({ t: String(t).slice(0, 200), k, at: Date.now(), read: view === 'notif' });
+  S.inbox = S.inbox.slice(0, 40);
+  save();
+}
+
+/* --- booking --- */
+function nextWeekdays(n) { const out = [], d = new Date(); d.setHours(0, 0, 0, 0); while (out.length < n) { d.setDate(d.getDate() + 1); if (d.getDay() % 6) out.push(iso(d)); } return out; }
+function bookDates() { return nextWeekdays(10).filter(d => !S.slots.datesOff.includes(d)); }
+function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 
 function renderAdmin(a, s) {
   const overall = a === 5 ? '<span class="pill green">All approved</span>' : count('Rejected') ? '<span class="pill red">Resubmission requested</span>' : count('Review') ? '<span class="pill amber">Under review</span>' : s ? '<span class="pill blue">In progress</span>' : '<span class="pill gray">Nothing yet</span>';
@@ -166,6 +315,7 @@ function renderAdmin(a, s) {
     <div class="r"><span>Approved</span><span>${a}</span></div>
     <div class="r"><span>Waiting for your decision</span><span>${count('Review')}</span></div>
     <div class="r"><span>Overall status</span><span>${overall}</span></div>
+    <div class="r"><span>Student</span><span>${esc(studentName())}</span></div>
     <div class="r"><span>Booked slot</span><span>${S.booking ? esc(S.booking.label + ', ' + S.booking.time) : 'Not yet booked'}</span></div>
     <div class="r"><span>Email updates</span><span>${S.mail ? esc(mask(S.mail.email)) : 'Off'}</span></div>`;
 
@@ -192,22 +342,12 @@ function renderAdmin(a, s) {
   }).join('') || `<div class="alert plain">${icon('info')}<span>No documents submitted yet.</span></div>`;
 }
 
-/* --- booking --- */
-function bookDates() { // next 10 weekdays, starting tomorrow
-  const out = [], d = new Date(); d.setHours(0, 0, 0, 0);
-  while (out.length < 10) { d.setDate(d.getDate() + 1); if (d.getDay() % 6) out.push(iso(d)); }
-  return out;
-}
-function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
-
 function renderBook(a) {
   const el = $('#bookBody');
   if (S.booking) {
     el.innerHTML = `<div class="grid g-cal"><div class="card">
-      <div class="ticket">${icon('check-c')}<div><div class="muted">You're booked for your clinic visit</div><div class="big">${esc(S.booking.label)}</div><div>${esc(S.booking.time)} · LPU Cavite Clinic</div></div></div>
-      <div class="kv"><div class="r"><span>Bring</span><span>School ID</span></div><div class="r"><span>Documents</span><span>All 5 approved and on file</span></div><div class="r"><span>Location</span><span>LPU Cavite Clinic</span></div></div>
-      <div class="row"><button class="btn ghost" type="button" id="cancel">Cancel booking</button></div></div>
-      <div class="card"><div class="card-h"><h2>${icon('info')}Before your visit</h2></div><p class="muted">Arrive 10 minutes early. If you can't make it, cancel here so the slot opens up for other students.</p></div></div>`;
+      <div class="ticket">${icon('check-c')}<div><div class="muted">You're booked for your clinic visit</div><div class="big">${esc(S.booking.label)}</div><div>${esc(S.booking.time)} · ${esc(LOC())}</div></div></div>
+      <div class="row"><button class="btn" type="button" data-v="appt">${icon('qr')}View my appointment</button><button class="btn ghost" type="button" id="rebook">Change date or time</button><button class="btn soft-red" type="button" id="cancel">Cancel</button></div></div></div>`;
     return;
   }
   if (a < 5) {
@@ -219,6 +359,13 @@ function renderBook(a) {
     return;
   }
   const dates = bookDates();
+  const times = SLOTS.filter(t => !S.slots.timesOff.includes(t));
+  if (!dates.length || !times.length) {
+    el.innerHTML = `<div class="card"><div class="alert warn">${icon('alert')}<span>The clinic has no open slots in the next two weeks. Please check again later.</span></div></div>`;
+    return;
+  }
+  if (selDate && !dates.includes(selDate)) selDate = null;
+  if (selTime && !times.includes(selTime)) selTime = null;
   if (!cal) { const f = new Date(dates[0] + 'T00:00:00'); cal = { y: f.getFullYear(), m: f.getMonth() }; }
   const first = new Date(cal.y, cal.m, 1), days = new Date(cal.y, cal.m + 1, 0).getDate(), today = iso(new Date());
   const minYM = dates[0].slice(0, 7), maxYM = dates[dates.length - 1].slice(0, 7), ym = `${cal.y}-${String(cal.m + 1).padStart(2, '0')}`;
@@ -240,10 +387,13 @@ function renderBook(a) {
     </div>
     <div class="stack">
       <div class="card"><div class="card-h"><h2>${icon('clock')}Select a time${label ? ' — ' + esc(label) : ''}</h2></div>
-        ${selDate ? `<div class="slots" role="group" aria-label="Time slot">${SLOTS.map(t => `<button type="button" data-t="${t}" class="${t === selTime ? 'sel' : ''}" aria-pressed="${t === selTime}">${t}</button>`).join('')}</div>` : '<p class="muted">Pick a date first.</p>'}
+        ${selDate ? `<div class="slots" role="group" aria-label="Time slot">${SLOTS.map(t => S.slots.timesOff.includes(t)
+          ? `<button type="button" class="closed" disabled>${t}</button>`
+          : `<button type="button" data-t="${t}" class="${t === selTime ? 'sel' : ''}" aria-pressed="${t === selTime}">${t}</button>`).join('')}</div>
+          ${S.slots.timesOff.length ? '<p class="muted tiny">Crossed-out times are closed by the clinic.</p>' : ''}` : '<p class="muted">Pick a date first.</p>'}
       </div>
       <div class="card"><div class="card-h"><h2>${icon('file')}Booking summary</h2></div>
-        <div class="kv"><div class="r"><span>Date</span><span>${selDate ? esc(fmtDate(selDate)) : '—'}</span></div><div class="r"><span>Time</span><span>${selTime || '—'}</span></div><div class="r"><span>Location</span><span>LPU Cavite Clinic</span></div></div>
+        <div class="kv"><div class="r"><span>Student</span><span>${esc(studentName())}</span></div><div class="r"><span>Date</span><span>${selDate ? esc(fmtDate(selDate)) : '—'}</span></div><div class="r"><span>Time</span><span>${selTime || '—'}</span></div><div class="r"><span>Location</span><span>${esc(LOC())}</span></div></div>
         <button class="btn block" type="button" id="confirm" ${selDate && selTime ? '' : 'disabled'}>${icon('check')}Confirm booking</button>
       </div>
     </div></div>`;
@@ -283,6 +433,7 @@ async function checkServices() {
     $('#svcWarn').textContent = warn.join(' ');
     $('#svcWarn').hidden = !warn.length;
     if (!data.email) msg('#mailStat', 'Email sending is not configured on the server yet. You can still save your address.', 'warn');
+    render();
   } catch { /* offline or server unreachable: leave the UI as is */ }
 }
 
@@ -392,6 +543,7 @@ async function processQueue() {
         // The file itself was refused (wrong type, too large, unreadable…): ask for a new file.
         await idb.del(d);
         S.docs[d] = { name: item.name, status: 'Rejected', source: 'auto', reason: data.message || 'The file was not accepted. Please upload a different file.' };
+        notify(`Your ${d.toLowerCase()} was not accepted: ${S.docs[d].reason}`, 'err');
         save(); render();
         toast(data.message || 'The file was not accepted.', 'err');
       }
@@ -406,6 +558,8 @@ function applyVerdict(d, name, data) {
   if (data.verdict !== 'accepted' && data.reason) doc.reason = data.reason;
   if (data.notify && data.notify.requested) doc.mailLine = data.notify.sent ? `Email sent to ${data.notify.to}` : `Email not sent: ${data.notify.message}`;
   S.docs[d] = doc;
+  notify({ accepted: `Your ${d.toLowerCase()} was verified and accepted.`, rejected: `Please resubmit your ${d.toLowerCase()}: ${data.reason}`, review: `Your ${d.toLowerCase()} was received and is waiting for a quick check by clinic staff.` }[data.verdict],
+    { accepted: 'ok', rejected: 'err', review: 'info' }[data.verdict]);
   save(); render();
   const t = { accepted: [`${d} verified and accepted.`, 'ok'], rejected: [`${d} needs to be resubmitted: ${data.reason}`, 'err'], review: [`${d} received. Clinic staff will check it.`, ''] }[data.verdict];
   toast(t[0], t[1]);
@@ -427,13 +581,13 @@ async function staffSignIn(e) {
     if (status === 200 && data.ok) {
       try { sessionStorage.setItem('mpStaff', code); } catch { /* ignore */ }
       S.admin = true; save(); roleUI(); $('#staffDlg').close();
-      show('admin');
+      show('sdash');
       toast('Signed in as clinic staff.', 'ok');
     } else msg('#staffMsg', data.message || 'Sign-in failed.', 'err');
   } catch (err) { msg('#staffMsg', err.message, 'err'); }
   finally { $('#staffGo').disabled = false; }
 }
-function signOutStaff() { try { sessionStorage.removeItem('mpStaff'); } catch { /* ignore */ } S.admin = false; save(); roleUI(); }
+function signOutStaff() { try { sessionStorage.removeItem('mpStaff'); } catch { /* ignore */ } S.admin = false; save(); roleUI(); show('dash'); }
 
 async function staffDecision(d, event, reason) {
   const doc = S.docs[d];
@@ -441,6 +595,8 @@ async function staffDecision(d, event, reason) {
   doc.source = 'staff';
   if (event === 'approved') delete doc.reason; else doc.reason = reason;
   delete doc.mailLine;
+  if (event === 'approved') notify(`Clinic staff approved your ${d.toLowerCase()}.`, 'ok');
+  else { notify(`Clinic staff asked you to resubmit your ${d.toLowerCase()}: ${reason}`, 'err'); S.cleared = null; }
   save(); render();
   if (!S.mail) return toast(`${d} ${event}. (Student has no email address saved.)`, 'ok');
   try {
@@ -454,6 +610,15 @@ async function staffDecision(d, event, reason) {
     }
   } catch (e) { doc.mailLine = 'Email not sent: ' + e.message; toast(`${d} ${event}, but the email was not sent: ${e.message}`, 'err'); }
   save(); render();
+}
+
+async function sendCleared() {
+  if (!S.mail) return toast('Student marked as cleared. (No email address saved.)', 'ok');
+  try {
+    const { status, data } = await api('/api/notify', { body: { email: S.mail.email, event: 'cleared' }, headers: { 'X-Staff-Code': staffCode() }, timeout: 20000 });
+    if (status === 200 && data.sent) toast(`Student marked as cleared. Email sent to ${data.to}.`, 'ok');
+    else { toast(`Marked as cleared, but the email was not sent: ${data.message || 'unknown error'}`, 'err'); if (status === 401) signOutStaff(); }
+  } catch (e) { toast(`Marked as cleared, but the email was not sent: ${e.message}`, 'err'); }
 }
 
 /* ===================== EMAIL UPDATES ===================== */
@@ -485,9 +650,22 @@ document.addEventListener('click', e => {
   if (t.id === 'confirm') {
     if (!selDate || !selTime) return toast('Pick a date and a time first.', 'err');
     S.booking = { date: selDate, label: fmtDate(selDate), time: selTime };
-    save(); render(); toast('Booking confirmed.', 'ok');
+    notify(`Your clinic visit is booked: ${S.booking.label}, ${S.booking.time} at ${LOC()}.`, 'ok');
+    save(); render(); toast('Booking confirmed.', 'ok'); show('appt');
   }
-  if (t.id === 'cancel') { S.booking = null; selTime = null; save(); render(); toast('Booking cancelled.'); }
+  if (t.id === 'cancel' && confirm('Cancel your clinic appointment?')) { S.booking = null; S.cleared = null; selTime = null; notify('You cancelled your clinic appointment.', 'info'); save(); render(); toast('Appointment cancelled.'); }
+  if (t.id === 'rebook') { selDate = S.booking ? S.booking.date : null; selTime = S.booking ? S.booking.time : null; S.booking = null; save(); render(); }
+  // clinic staff: schedule & records
+  if (t.dataset.slotT) { const x = S.slots.timesOff, v = t.dataset.slotT; S.slots.timesOff = x.includes(v) ? x.filter(y => y !== v) : [...x, v]; save(); render(); }
+  if (t.dataset.slotD) { const x = S.slots.datesOff, v = t.dataset.slotD; S.slots.datesOff = x.includes(v) ? x.filter(y => y !== v) : [...x, v]; save(); render(); }
+  if (t.id === 'staffCancelAppt' && confirm('Cancel this appointment? The student will be notified in the app.')) {
+    S.booking = null; S.cleared = null; notify('Clinic staff cancelled your appointment. Please book a new slot.', 'warn'); save(); render(); toast('Appointment cancelled.');
+  }
+  if (t.id === 'clearBtn') { S.cleared = { at: Date.now() }; notify('You\'re cleared! Clinic staff completed your clinic pre-clearance.', 'ok'); save(); render(); sendCleared(); }
+  if (t.id === 'unclear') { S.cleared = null; save(); render(); toast('Clearance undone.'); }
+  if (t.id === 'recheck') checkServices().then(render);
+  if (t.id === 'clearInbox') { S.inbox = []; save(); render(); }
+  if (t.id === 'installBtn2') { if (deferredPrompt) installApp(); else msgInstall(); }
   // clinic staff
   if (t.dataset.ap !== undefined) { rejecting = null; staffDecision(DOCS[t.dataset.ap], 'approved'); }
   if (t.dataset.rj !== undefined) { rejecting = DOCS[t.dataset.rj]; render(); const r = $('#rejReason'); if (r) { r.focus(); r.select(); } }
@@ -497,7 +675,7 @@ document.addEventListener('click', e => {
     if (!r) { toast('Write a reason first.', 'err'); return $('#rejReason').focus(); }
     const d = DOCS[t.dataset.rjsend]; rejecting = null; staffDecision(d, 'rejected', r);
   }
-  if (t.classList.contains('js-role')) { if (S.admin) { signOutStaff(); toast('Switched to student view.'); } else openStaff(); }
+  if (t.classList.contains('js-role')) { if (S.admin) { signOutStaff(); toast('Logged out of clinic staff mode.'); } else openStaff(); }
   if (t.id === 'staffCancel') $('#staffDlg').close();
   // dashboard
   if (t.id === 'refresh') loadAdvisory();
@@ -507,7 +685,7 @@ document.addEventListener('click', e => {
   if (t.id === 'wipe' && confirm('Delete all MediPass data stored on this device (documents, waiting uploads, booking, notes, email address)?')) {
     try { localStorage.removeItem('mp'); localStorage.removeItem('mpAdv'); sessionStorage.removeItem('mpStaff'); } catch { /* ignore */ }
     idb.clear().catch(() => {});
-    S = clean({}); selDate = selTime = null; $('#note').value = ''; $('#email').value = ''; $('#consent').checked = false;
+    S = clean({}); selDate = selTime = null; $('#note').value = ''; $('#email').value = ''; $('#consent').checked = false; $('#pname').value = '';
     say('', ''); msg('#mailStat', '', ''); showNote(); render(); roleUI(); mailUI(); loadAdvisory();
     toast('All MediPass data on this device was deleted.', 'ok');
   }
@@ -531,6 +709,21 @@ const drop = $('#drop');
 ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, () => drop.classList.remove('over')));
 drop.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) onFile(f, selDoc); });
 $('#mailForm').addEventListener('submit', saveMail);
+$('#profileForm').addEventListener('submit', e => {
+  e.preventDefault();
+  S.profile.name = $('#pname').value.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 60); save(); render();
+  msg('#profileStat', S.profile.name ? `Saved. Hi, ${S.profile.name}!` : 'Name removed.', 'ok');
+});
+$('#clinicForm').addEventListener('submit', e => {
+  e.preventDefault();
+  S.clinic.location = $('#cloc').value.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 60); save(); render();
+  msg('#clinicStat', `Saved. Students will see "${LOC()}".`, 'ok');
+});
+function msgInstall() {
+  $('#installHint').textContent = standalone() ? 'MediPass is already installed on this device.'
+    : /iphone|ipad|ipod/i.test(navigator.userAgent) ? 'On iPhone/iPad: tap the Share button in Safari, then “Add to Home Screen”.'
+    : 'Your browser hasn\'t offered the install yet. Use the browser menu: “Install app” or “Add to Home Screen”.';
+}
 $('#staffForm').addEventListener('submit', staffSignIn);
 
 /* ===================== HEAT ADVISORY (Open-Meteo, public, no key) ===================== */
@@ -602,13 +795,11 @@ function roleUI() {
   const a = !!S.admin;
   $('#shell').dataset.role = a ? 'staff' : 'student';
   $$('.js-brand-sub').forEach(x => { x.textContent = a ? 'Clinic Staff Portal' : 'LPU Cavite'; });
-  $$('.js-role-txt').forEach(x => { x.textContent = a ? 'Student view' : 'Clinic staff sign-in'; });
-  $$('.js-role-short').forEach(x => { x.textContent = a ? 'Student view' : 'Staff sign-in'; });
-  $$('.js-av').forEach(x => { x.textContent = a ? 'CS' : 'ST'; });
-  $$('.js-uname').forEach(x => { x.textContent = a ? 'Clinic staff' : 'Student'; });
-  $$('.staff-only').forEach(x => { x.hidden = !a; });
+  $$('.side-btn.js-role').forEach(x => { x.innerHTML = icon(a ? 'logout' : 'login') + `<span>${a ? 'Logout' : 'Clinic staff sign-in'}</span>`; });
+  $$('.js-role-short').forEach(x => { x.textContent = a ? 'Logout' : 'Staff sign-in'; });
   document.querySelector('meta[name=theme-color]').setAttribute('content', a ? '#1c1d2e' : '#8b0000');
-  if (!a && view === 'admin') show('dash');
+  userUI();
+  if (!allowed(view)) show(home()); else buildNav();
 }
 function net() {
   const on = navigator.onLine;
@@ -627,7 +818,7 @@ addEventListener('beforeinstallprompt', e => {
   e.preventDefault(); deferredPrompt = e;
   if (!standalone() && !later()) $('#installCard').hidden = false;
 });
-addEventListener('appinstalled', () => { $('#installCard').hidden = true; deferredPrompt = null; toast('MediPass installed.', 'ok'); });
+addEventListener('appinstalled', () => { $('#installCard').hidden = true; deferredPrompt = null; msgInstall(); toast('MediPass installed.', 'ok'); });
 async function installApp() {
   if (!deferredPrompt) return;
   deferredPrompt.prompt();
@@ -642,7 +833,7 @@ if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !standalone() && !later()) 
 
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => toast('Offline mode could not be enabled in this browser.', 'err')));
 
-net(); render(); roleUI(); show('dash'); showNote(); mailUI();
+net(); render(); roleUI(); show(home()); showNote(); mailUI(); $('#pname').value = S.profile.name; $('#cloc').value = LOC(); msgInstall();
 if (!SR) say('Voice input is not available in this browser. You can type your note instead.', 'warn');
 loadAdvisory();
 if (navigator.onLine) { checkServices(); processQueue(); }

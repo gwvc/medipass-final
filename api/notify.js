@@ -1,6 +1,6 @@
 // POST /api/notify  (clinic staff only)
 // Header: X-Staff-Code: <code>
-// Body:   { email, docType, event: "approved" | "rejected", reason? }
+// Body:   { email, docType, event: "approved" | "rejected" | "cleared", reason? }  (docType not needed for "cleared")
 // Sends the email for a decision made by clinic staff in the Review screen.
 import { send, fail, originAllowed, rateLimited, readJson, safeEqual } from '../lib/http.js';
 import { DOC_TYPES, normalizeEmail, maskEmail, cleanText } from '../lib/validate.js';
@@ -18,13 +18,13 @@ export default async function handler(req, res) {
   let body;
   try { body = await readJson(req, 10_000); } catch { return fail(res, 400, 'BAD_JSON', 'Invalid request.'); }
   const { email, docType, event, reason } = body || {};
-  if (!DOC_TYPES.includes(docType)) return fail(res, 400, 'BAD_DOC', 'Unknown document type.');
-  if (!['approved', 'rejected'].includes(event)) return fail(res, 400, 'BAD_EVENT', 'Unknown notification type.');
+  if (!['approved', 'rejected', 'cleared'].includes(event)) return fail(res, 400, 'BAD_EVENT', 'Unknown notification type.');
+  if (event !== 'cleared' && !DOC_TYPES.includes(docType)) return fail(res, 400, 'BAD_DOC', 'Unknown document type.');
   const to = normalizeEmail(email);
   if (!to) return fail(res, 400, 'BAD_EMAIL', 'The student\'s email address is not valid.');
 
   try {
-    await sendEmail(to, buildMessage(event, docType, cleanText(reason, 120)));
+    await sendEmail(to, buildMessage(event, event === 'cleared' ? null : docType, cleanText(reason, 120)));
     return send(res, 200, { sent: true, to: maskEmail(to) });
   } catch (e) {
     console.error('notify: email error', e.code);

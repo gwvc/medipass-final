@@ -231,6 +231,9 @@ test('notify: requires staff code and only sends templates', async () => {
   const ok = await call(notify, { body: { email: 'juan.delacruz@gmail.com', docType: 'Chest X-ray', event: 'rejected', reason: 'Wrong\u0000 file\n\nplease' }, headers: h });
   assert.equal(ok.status, 200);
   assert.match(JSON.parse(calls.at(-1).body).textContent, /Reason: Wrong file please/);
+  const clr = await call(notify, { body: { email: 'juan.delacruz@gmail.com', event: 'cleared' }, headers: h });
+  assert.equal(clr.status, 200);
+  assert.match(JSON.parse(calls.at(-1).body).subject, /cleared/);
   mode.mail = 'auth';
   const bad = await call(notify, { body: { email: 'juan.delacruz@gmail.com', docType: 'Chest X-ray', event: 'approved' }, headers: h });
   assert.equal(bad.status, 502); assert.equal(bad.data.error, 'EMAIL_AUTH');
