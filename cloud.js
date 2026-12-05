@@ -217,6 +217,9 @@ async function cloudBoot() {
   document.body.classList.add('cloud');
   PWLOGIN = !!CLOUD.password;
   document.body.classList.toggle('pwlogin', PWLOGIN);
+  // Our own email + password form when the server supports it; Auth0's page button only as a fallback.
+  $('#cloudPwForm').hidden = !PWLOGIN;
+  $('#a0Login').hidden = PWLOGIN;
   if (S.admin && staffCode()) { enterApp(); loadRoster(); return; }
   if (S.admin) { S.admin = false; save(); }
   const cached = loadCloudAcct();

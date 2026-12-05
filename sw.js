@@ -3,7 +3,7 @@
 //  - Pages: network first, cached index.html as fallback.
 //  - Static files: stale-while-revalidate (fast from cache, refreshed in the background).
 //  - /api/* and other sites (weather API): never cached. When offline they get a JSON 503 the app understands.
-const CACHE = 'medipass-final-v13';
+const CACHE = 'medipass-final-v14';
 const SHELL = [
   './', './index.html', './styles.css', './app.js', './banner.js', './cloud.js', './vendor/auth0-spa-js.production.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png',
@@ -42,7 +42,16 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  // Static files: serve from cache, update the cache in the background.
+  // App code (JS/CSS/manifest): network first, so a new deploy never mixes old and new files; cached copy when offline.
+  if (/\.(js|css|webmanifest)$/.test(url.pathname)) {
+    e.respondWith(fetch(req).then(res => {
+      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+      return res;
+    }).catch(() => caches.match(req)));
+    return;
+  }
+
+  // Other static files (icons): serve from cache, update the cache in the background.
   e.respondWith(caches.open(CACHE).then(async cache => {
     const hit = await cache.match(req);
     const update = fetch(req).then(res => {
