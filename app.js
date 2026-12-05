@@ -1087,6 +1087,16 @@ async function loadAdvisory() {
 /* ===================== VOICE INPUT (Web Speech API) ===================== */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null, listening = false, base = '', heard = false, failed = false;
+// Microphone permission state, read WITHOUT asking (Permissions API). The browser prompt only appears when the
+// student taps Speak; if they blocked the mic before, we say so right away instead of starting and failing.
+let micState = 'prompt';
+const MIC_DENIED = '🚫 Microphone permission was denied. Allow it via the lock icon in the address bar (Site permissions → Microphone), then try again. You can still type.';
+try {
+  navigator.permissions?.query({ name: 'microphone' }).then(p => {
+    micState = p.state;
+    p.onchange = () => { micState = p.state; if (p.state !== 'denied' && $('#vstat').textContent.startsWith('🚫')) say('Microphone allowed. Tap Speak to try again.', 'ok'); };
+  }).catch(() => {});
+} catch { /* Permissions API not available: the error handler below still covers a denied mic */ }
 function say(m, type) { msg('#vstat', m, type); }
 function showNote() { $('#saved').innerHTML = S.note ? `<b>Saved note</b> (${esc(new Date(S.note.at).toLocaleString())}):<br>${esc(S.note.text)}` : ''; }
 function resetMic() { listening = false; $('#micTxt').textContent = 'Speak'; $('#mic').classList.remove('rec'); }
@@ -1094,6 +1104,7 @@ function toggleVoice() {
   if (!SR) return say('⚠️ Voice input is not supported in this browser. Please type your note instead (try Chrome or Edge for voice).', 'warn');
   if (listening) { rec.stop(); return; }
   if (!navigator.onLine) return say('📴 You are offline. Voice recognition needs an internet connection. You can still type your note.', 'warn');
+  if (micState === 'denied') return say(MIC_DENIED, 'err');
   rec = new SR(); rec.lang = 'en-PH'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
   base = $('#note').value.trim(); heard = false; failed = false;
   rec.onstart = () => { listening = true; $('#micTxt').textContent = 'Stop'; $('#mic').classList.add('rec'); say('🎙️ Listening… speak now.', 'info'); };
@@ -1104,7 +1115,7 @@ function toggleVoice() {
   rec.onerror = e => {
     failed = true;
     const m = {
-      'not-allowed': '🚫 Microphone permission was denied. Allow it via the lock icon in the address bar (Site permissions → Microphone), then try again. You can still type.',
+      'not-allowed': MIC_DENIED,
       'service-not-allowed': '🚫 Microphone or speech service is blocked. Allow microphone access in your browser settings. You can still type.',
       'no-speech': '🔇 No speech was detected. Tap Speak and try again, or type your note.',
       'audio-capture': '🎤 No microphone was found. Connect one, or type your note.',

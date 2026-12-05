@@ -1,9 +1,10 @@
 // MediPass service worker
 //  - Precaches the app shell so the app opens offline.
 //  - Pages: network first, cached index.html as fallback.
-//  - Static files: stale-while-revalidate (fast from cache, refreshed in the background).
+//  - App code (JS/CSS/manifest): network first, cached copy when offline.
+//  - Icons: stale-while-revalidate (fast from cache, refreshed in the background).
 //  - /api/* and other sites (weather API): never cached. When offline they get a JSON 503 the app understands.
-const CACHE = 'medipass-final-v14';
+const CACHE = 'medipass-final-v15';
 const SHELL = [
   './', './index.html', './styles.css', './app.js', './banner.js', './cloud.js', './vendor/auth0-spa-js.production.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png',

@@ -1,5 +1,5 @@
 // POST /api/verify
-// Body: { docType, mimeType, content (base64), email? }
+// Body: { docType, mimeType, content (base64), email? }   (email is only used on a local copy without cloud accounts)
 // 1) OCR.space reads the document (OCR).
 // 2) The rules in lib/rules.js decide: accepted / rejected / review.
 // 3) If the student opted in with an email address, Brevo sends the matching email.
@@ -11,7 +11,7 @@ import { DOC_TYPES, checkFile, normalizeEmail, maskEmail } from '../lib/validate
 import { ocr, OcrError } from '../lib/ocr.js';
 import { evaluate } from '../lib/rules.js';
 import { sendEmail, buildMessage, EmailError } from '../lib/email.js';
-import { hasBearer, requireUser, AuthError } from '../lib/auth.js';
+import { hasBearer, requireUser, AuthError, cloudReady } from '../lib/auth.js';
 import { getStudent, updateState } from '../lib/store.js';
 import { addInbox } from '../lib/state.js';
 
@@ -28,6 +28,11 @@ export default async function handler(req, res) {
   if (!DOC_TYPES.includes(docType)) return fail(res, 400, 'BAD_DOC', 'Unknown document type.');
   const file = checkFile(mimeType, content);
   if (!file.ok) return fail(res, 400, file.error, file.message);
+
+  // Security fix (Final Lab 3): once cloud accounts are on, every upload must come from a signed-in student.
+  // Before this, a request without a token could still name ANY email address and make MediPass send mail to it
+  // (and use up the OCR.space and Brevo quotas). Anonymous uploads now only work on a local test copy without Auth0.
+  if (!hasBearer(req) && cloudReady()) return fail(res, 401, 'AUTH_REQUIRED', 'Please sign in again before uploading.');
 
   // Cloud accounts: check the sign-in and load the student's record first.
   let user = null, student = null;

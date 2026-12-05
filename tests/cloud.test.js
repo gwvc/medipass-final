@@ -139,6 +139,12 @@ test('verify (signed in): verdict saved to the record, email goes to the saved a
   assert.equal(r.data.state.docs['Medical certificate'].status, 'Approved');
 });
 
+test('verify: with cloud accounts on, an upload without a sign-in is refused and no email is sent', { skip }, async () => {
+  const r = await call(verify, { method: 'POST', body: { docType: 'Medical certificate', mimeType: 'image/jpeg', content: JPEG, email: 'someone.else@gmail.com' } });
+  assert.equal(r.status, 401); assert.equal(r.data.error, 'AUTH_REQUIRED');
+  assert.equal(calls.length, 0, 'no OCR or email call was made');
+});
+
 test('verify (signed in) needs a finished profile', { skip }, async () => {
   await as('auth0|newbie', me);
   const r = await as('auth0|newbie', verify, { method: 'POST', body: { docType: 'Medical certificate', mimeType: 'image/jpeg', content: JPEG } });
