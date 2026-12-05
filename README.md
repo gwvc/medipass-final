@@ -9,7 +9,7 @@ MediPass is an installable, offline-capable web app (PWA) that lets students sub
 - **Voice input** (Web Speech API) for the health notes field.
 - **Offline mode**: the app opens without internet, and uploads made offline are saved and verified automatically when the connection comes back.
 
-> Deployed app: **https://YOUR-PROJECT.vercel.app** *(replace after deploying, see step 4)*
+> Deployed app: **https://medipass-final.vercel.app**
 > Repository: **https://github.com/gwvc/medipass-final**
 
 ---
