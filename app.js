@@ -52,7 +52,8 @@ function clean(o) {
   return r;
 }
 let S = clean(load());
-const save = () => { try { localStorage.setItem('mp', JSON.stringify(S)); } catch { toast('Could not save on this device (storage full or blocked).', 'err'); } };
+// Cloud staff mode: S holds the student being reviewed, so don't cache other students' data on the staff device.
+const save = () => { try { localStorage.setItem('mp', JSON.stringify(typeof CLOUD !== 'undefined' && CLOUD && S.admin ? { admin: true, slots: S.slots, clinic: S.clinic } : S)); } catch { toast('Could not save on this device (storage full or blocked).', 'err'); } };
 const st = d => S.docs[d] ? S.docs[d].status : 'Missing';
 const approved = () => DOCS.filter(d => st(d) === 'Approved').length;
 const submitted = () => DOCS.filter(d => st(d) !== 'Missing').length;
@@ -130,7 +131,7 @@ function show(v) {
   $$('.view').forEach(x => x.classList.toggle('on', x.id === v));
   $('#pageTitle').textContent = VIEWS[v][0];
   $('#pageSub').textContent = VIEWS[v][1];
-  if (v === 'notif' && unread()) { render(); S.inbox.forEach(n => { n.read = true; }); save(); buildNav(); }
+  if (v === 'notif' && unread()) { render(); S.inbox.forEach(n => { n.read = true; }); save(); buildNav(); if (CLOUD && !S.admin) cloudPatch({ action: 'read' }); }
   else buildNav();
   bannerUI();
   window.scrollTo(0, 0);
@@ -269,6 +270,10 @@ function renderAppt() {
 const refCode = b => 'MP-' + b.date.replace(/-/g, '').slice(2) + '-' + b.time.replace(/[^0-9]/g, '').padStart(4, '0') + (b.time.includes('PM') ? 'P' : 'A');
 
 function renderStaff(a, s) {
+  if (CLOUD && S.admin) renderStaffCloud(); else renderStaffLocal(a, s);
+  renderSlotsAndStatus();
+}
+function renderStaffLocal(a, s) {
   const rv = count('Review'), rej = count('Rejected');
   $('#sStats').innerHTML = `
     <div class="stat"><small>Waiting for review</small><b>${rv}</b>${rv ? '<span class="pill amber">Needs action</span>' : '<span class="pill green">All clear</span>'}</div>
@@ -291,22 +296,25 @@ function renderStaff(a, s) {
     ? `<div class="rv"><div class="rv-top"><span class="av soft">${esc(initials(studentName()))}</span><div class="li-main"><div class="li-t">${esc(studentName())} ${S.cleared ? '<span class="pill green">Cleared</span>' : '<span class="pill blue">Upcoming</span>'}</div><div class="li-s">${esc(S.booking.label)} · ${esc(S.booking.time)} · Ref ${esc(refCode(S.booking))}</div></div>
        <div class="li-acts">${S.cleared ? '' : `<button class="btn ghost sm" type="button" data-v="clearances">Clear student</button>`}<button class="btn soft-red sm" type="button" id="staffCancelAppt">Cancel</button></div></div></div>`
     : `<div class="alert plain">${icon('cal')}<span>No appointments booked yet.</span></div>`;
-
+  renderClearLocal(a);
+}
+function renderSlotsAndStatus() {
   const dates = nextWeekdays(10);
   $('#slotTimes').innerHTML = SLOTS.map(t => { const off = S.slots.timesOff.includes(t); return `<button type="button" data-slot-t="${t}" class="${off ? 'closed' : 'open'}" aria-pressed="${!off}">${t}<small>${off ? 'Closed' : 'Open'}</small></button>`; }).join('');
   $('#slotDays').innerHTML = dates.map(d => { const off = S.slots.datesOff.includes(d); return `<button type="button" data-slot-d="${d}" class="${off ? 'closed' : 'open'}" aria-pressed="${!off}">${new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' })}<small>${off ? 'Closed' : 'Open'}</small></button>`; }).join('');
 
+  const svc = services;
+  $('#svcList').innerHTML = svc
+    ? [['Document OCR (OCR.space)', svc.ocr], ['Email updates (Brevo)', svc.email], ['Staff sign-in code', svc.staff], ['Cloud accounts (Auth0)', svc.authSetup], ['Database (Neon Postgres)', svc.database]].map(([t, ok]) => `<div class="r"><span>${t}</span><span><span class="pill ${ok ? 'green' : 'red'}">${ok ? 'Configured' : 'Not configured'}</span></span></div>`).join('')
+    : `<p class="muted">Status not checked yet (needs internet).</p>`;
+}
+function renderClearLocal(a) {
   const ready = a === 5 && !!S.booking;
   const req = [['Health notes saved', !!S.note], ['All 5 documents approved', a === 5], ['Clinic visit booked', !!S.booking]];
   $('#clrList').innerHTML = `<div class="rv"><div class="rv-top"><span class="av soft">${esc(initials(studentName()))}</span><div class="li-main"><div class="li-t">${esc(studentName())} ${S.cleared ? '<span class="pill green">Cleared</span>' : '<span class="pill gray">Not cleared</span>'}</div>
       <div class="li-s">${req.map(([t, ok]) => `${ok ? '✓' : '○'} ${t}`).join(' · ')}</div></div>
       <div class="li-acts">${S.cleared ? `<button class="btn ghost sm" type="button" id="unclear">Undo</button>` : `<button class="btn soft-green sm" type="button" id="clearBtn" ${ready ? '' : 'disabled'}>${icon('award')}Mark as cleared</button>`}</div></div>
       ${S.cleared ? `<div class="rv-bar green">${icon('check-c')}Cleared on ${esc(new Date(S.cleared.at).toLocaleString())}</div>` : ready ? `<div class="rv-bar amber">${icon('info')}Ready: mark as cleared after the student's clinic visit.</div>` : `<div class="rv-bar">${icon('clock')}Can be cleared once all documents are approved and a visit is booked.</div>`}</div>`;
-
-  const svc = services;
-  $('#svcList').innerHTML = svc
-    ? [['Document OCR (OCR.space)', svc.ocr], ['Email updates (Brevo)', svc.email], ['Staff sign-in code', svc.staff]].map(([t, ok]) => `<div class="r"><span>${t}</span><span><span class="pill ${ok ? 'green' : 'red'}">${ok ? 'Configured' : 'Not configured'}</span></span></div>`).join('')
-    : `<p class="muted">Status not checked yet (needs internet).</p>`;
 }
 
 function userUI() {
@@ -331,7 +339,7 @@ function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padSta
 
 function renderAdmin(a, s) {
   const overall = a === 5 ? '<span class="pill green">All approved</span>' : count('Rejected') ? '<span class="pill red">Resubmission requested</span>' : count('Review') ? '<span class="pill amber">Under review</span>' : s ? '<span class="pill blue">In progress</span>' : '<span class="pill gray">Nothing yet</span>';
-  $('#adminSummary').innerHTML = `
+  $('#adminSummary').innerHTML = (CLOUD && S.admin ? `<div class="pick">${pickerHtml()}</div>` : '') + `
     <div class="r"><span>Documents submitted</span><span>${s} of 5</span></div>
     <div class="r"><span>Approved</span><span>${a}</span></div>
     <div class="r"><span>Waiting for your decision</span><span>${count('Review')}</span></div>
@@ -429,8 +437,13 @@ function renderBook(a) {
 class NetError extends Error { constructor(kind, message) { super(message); this.kind = kind; } }
 
 // Calls our own /api functions. Throws NetError for offline/timeouts; returns { status, data } otherwise.
-async function api(path, { method = 'POST', body, headers = {}, timeout = 65000 } = {}) {
+async function api(path, { method = 'POST', body, headers = {}, timeout = 65000, auth = false } = {}) {
   if (!navigator.onLine) throw new NetError('offline', 'You are offline.');
+  // Cloud accounts: attach the Auth0 access token (refreshed automatically when it expires).
+  if (auth && CLOUD) {
+    try { headers = { ...headers, Authorization: 'Bearer ' + await cloudToken() }; }
+    catch { throw new NetError('auth', 'Your sign-in expired. Please sign in again.'); }
+  }
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), timeout);
   try {
@@ -548,7 +561,7 @@ async function processQueue() {
       render();
       let r;
       try {
-        r = await api('/api/verify', { body: { docType: d, mimeType: item.mimeType, content: item.content, email: S.mail ? S.mail.email : undefined } });
+        r = await api('/api/verify', { auth: !!CLOUD, body: { docType: d, name: item.name, mimeType: item.mimeType, content: item.content, email: S.mail ? S.mail.email : undefined } });
       } catch (e) {
         // Offline / network / timeout: keep it in the queue and try again later.
         S.docs[d] = { name: item.name, status: 'Queued', note: e.kind === 'offline' ? 'Saved offline. It will be verified automatically when you are back online.' : e.message + ' It will be retried automatically.' };
@@ -559,6 +572,12 @@ async function processQueue() {
       if (status === 200 && data.verdict) {
         await idb.del(d);
         applyVerdict(d, item.name, data);
+      } else if (status === 401 || status === 403) {
+        // Cloud accounts: signed out or profile not finished. Keep the file and retry after signing in.
+        S.docs[d] = { name: item.name, status: 'Queued', note: (data.message || 'Please sign in again.') + ' Your file is saved.' };
+        save(); render();
+        toast(data.message || 'Please sign in again. Your file is saved.', 'err');
+        break;
       } else if (status >= 500 || status === 429) {
         // Server-side or temporary problem (e.g. service not configured, quota): keep the file and retry later.
         S.docs[d] = { name: item.name, status: 'Queued', note: (data.message || 'The verification service is unavailable.') + ' Waiting to retry.' };
@@ -586,6 +605,7 @@ function applyVerdict(d, name, data) {
   S.docs[d] = doc;
   notify({ accepted: `Your ${d.toLowerCase()} was verified and accepted.`, rejected: `Please resubmit your ${d.toLowerCase()}: ${data.reason}`, review: `Your ${d.toLowerCase()} was received and is waiting for a quick check by clinic staff.` }[data.verdict],
     { accepted: 'ok', rejected: 'err', review: 'info' }[data.verdict]);
+  if (CLOUD && data.state) cloudApply(data.state);   // the server saved it; use its copy
   save(); render();
   const t = { accepted: [`${d} verified and accepted.`, 'ok'], rejected: [`${d} needs to be resubmitted: ${data.reason}`, 'err'], review: [`${d} received. Clinic staff will check it.`, ''] }[data.verdict];
   toast(t[0], t[1]);
@@ -596,6 +616,10 @@ async function removeDoc(d) {
   if (!S.docs[d] || st(d) === 'Checking') return;
   if (!confirm(`Remove your ${d.toLowerCase()}? You'll need to upload it again.`)) return;
   try { await idb.del(d); } catch { /* not in the queue */ }
+  if (CLOUD) {
+    if (['Queued', 'Checking'].includes(st(d))) { delete S.docs[d]; save(); render(); return toast(`${d} removed.`); }
+    return cloudPatch({ action: 'remove', doc: d }, `${d} removed.`);
+  }
   delete S.docs[d];
   if (S.cleared) S.cleared = null;
   notify(`You removed your ${d.toLowerCase()}.`, 'info');
@@ -606,6 +630,11 @@ async function removeDoc(d) {
 function signOutStaff() { try { sessionStorage.removeItem('mpStaff'); } catch { /* ignore */ } S.admin = false; save(); }
 
 async function staffDecision(d, event, reason) {
+  if (CLOUD) {
+    const r = await staffReview(PICK, event === 'approved' ? 'approve' : 'reject', { doc: d, reason });
+    if (r) { SP.stats[event === 'approved' ? 'approved' : 'rejected']++; saveSP(); toast(`${d} ${event}.${emailNote(r.email)}`, r.email && r.email.requested && !r.email.sent ? 'err' : 'ok'); }
+    return;
+  }
   const doc = S.docs[d];
   doc.status = event === 'approved' ? 'Approved' : 'Rejected';
   doc.source = 'staff';
@@ -649,6 +678,7 @@ function saveMail(e) {
   const m = normEmail($('#email').value);
   if (!m) return msg('#mailStat', 'Enter a valid email address, e.g. juan.delacruz@gmail.com.', 'err');
   if (!$('#consent').checked) return msg('#mailStat', 'Tick the box to agree to receive emails, or use Turn off.', 'err');
+  if (CLOUD) { cloudPatch({ action: 'mail', email: m, consent: true }).then(ok => { if (ok) { mailUI(); msg('#mailStat', `Saved. Email updates are on for ${mask(m)}. Check your spam folder if they don't arrive.`, 'ok'); } }); return; }
   S.mail = { email: m, consent: true }; save(); mailUI();
   msg('#mailStat', `Saved. Email updates are on for ${mask(m)}. Check your spam folder if they don't arrive.${services && !services.email ? ' (Email is not configured on the server yet.)' : ''}`, 'ok');
 }
@@ -712,6 +742,13 @@ const SIDE = {
         <li><i>2</i><div><b>Submit documents</b><span>Upload your 5 required health documents online</span></div></li>
         <li><i>3</i><div><b>Get cleared</b><span>Book your clinic slot once everything is approved</span></div></li></ol></div>
     ${feats([['lock', 'Private', 'Password stored as a hash'], ['check-c', 'Fast', 'Most files checked in seconds'], ['bell', 'Updates', 'In-app and by email']])}`,
+  registerCloud: `${brand('LPU Cavite · Student registration')}
+    <div class="as-mid"><h2>Almost there, <em>then you're 3 steps away.</em></h2>
+      <p>Your MediPass account works on any device. Use your official student number so the clinic can match your records.</p>
+      <ol class="as-steps"><li><i>1</i><div><b>Complete your profile</b><span>Tell the clinic who you are (one time only)</span></div></li>
+        <li><i>2</i><div><b>Submit documents</b><span>Upload your 5 required health documents online</span></div></li>
+        <li><i>3</i><div><b>Get cleared</b><span>Book your clinic slot once everything is approved</span></div></li></ol></div>
+    ${feats([['lock', 'Secure sign-in', 'Handled by Auth0'], ['check-c', 'Fast', 'Most files checked in seconds'], ['users', 'Any device', 'Phone, laptop or tablet']])}`,
   staff: `${brand('Clinic Staff Portal · LPU Cavite', 'chip')}
     <div class="as-mid"><h2>Review, schedule and clear, <em>all in one place.</em></h2>
       <p>Only the documents the automatic check can't decide on reach you, so the clinic line stays short.</p>
@@ -722,21 +759,22 @@ const SIDE = {
     ${feats([['file', 'Document review', 'Approve or send back'], ['cal', 'Schedules', 'Open or close slots'], ['shield', 'Clearance', 'Issue the final OK']])}`,
 };
 function showAuth(mode = 'login') {
-  document.body.classList.add('signed-out');
+  document.body.classList.add('signed-out'); $('#splash').hidden = true;
   $('#auth').hidden = false; $('#shell').hidden = true; $('#bNav').hidden = true;
   $('#auth').dataset.mode = mode;
   ['login', 'register', 'staff', 'forgot'].forEach(m => { $('#a' + m[0].toUpperCase() + m.slice(1)).hidden = m !== mode; });
-  $('#authSide').innerHTML = SIDE[mode === 'staff' ? 'staff' : mode === 'register' ? 'register' : 'student'];
+  $('#authSide').innerHTML = SIDE[mode === 'staff' ? 'staff' : mode === 'register' ? (CLOUD ? 'registerCloud' : 'register') : 'student'];
   $('#authSide').classList.toggle('dark', mode === 'staff');
   document.querySelector('meta[name=theme-color]').setAttribute('content', mode === 'staff' ? '#1c1d2e' : '#8b0000');
-  if (mode === 'register') { $('#regWarn').hidden = !A; if (A) $('#regWarn').innerHTML = `${icon('alert')}<span>This device already has an account (${esc(A.no)}). Creating a new account replaces it and deletes its saved data on this device.</span>`; }
+  if (mode === 'register' && !CLOUD) { $('#regWarn').hidden = !A; if (A) $('#regWarn').innerHTML = `${icon('alert')}<span>This device already has an account (${esc(A.no)}). Creating a new account replaces it and deletes its saved data on this device.</span>`; }
   if (mode === 'login' && A) $('#lNo').value = A.no;
   if (mode === 'staff' && SP.staffId) $('#sId').value = SP.staffId;
   ['#loginMsg', '#regMsg', '#sLoginMsg'].forEach(x => msg(x, '', ''));
   window.scrollTo(0, 0);
 }
 function enterApp() {
-  document.body.classList.remove('signed-out');
+  document.body.classList.remove('signed-out'); $('#splash').hidden = true;
+  if (CLOUD && !S.admin) cloudAccountText();
   $('#auth').hidden = true; $('#shell').hidden = false; $('#bNav').hidden = false;
   if (!S.mail && A && A.email && !$('#email').value) $('#email').value = A.email;
   if (S.admin) fillStaffForm();
@@ -754,10 +792,12 @@ async function register(e) {
     : !NO_RE.test(no) ? 'Enter your student number as shown on your school ID, e.g. 2020-0-00000.'
     : !email ? 'Enter a valid email address.'
     : !phone ? 'Enter a valid PH mobile number, e.g. 0917 123 4567.'
+    : CLOUD ? (!$('#rAgree').checked ? 'Please agree to the terms and privacy notice to continue.' : '')
     : !pwOk(pw) ? 'Use a password with at least 8 characters, including a letter and a number.'
     : pw !== v('rPw2') ? 'The two passwords do not match.'
     : !$('#rAgree').checked ? 'Please agree to the terms and privacy notice to continue.' : '';
   if (err) return msg('#regMsg', err, 'err');
+  if (CLOUD) return cloudRegister({ first, last, no, campus: txt(v('rCampus'), 40) || 'LPU Cavite', course: txt(v('rCourse'), 60), year: txt(v('rYear'), 30), email, phone });
   if (A && A.no !== no && !confirm(`Replace the account ${A.no} on this device? Its saved data will be deleted.`)) return;
   if (A && A.no !== no) wipeLocal();
   const salt = newSalt(), iter = 150000;
@@ -793,7 +833,8 @@ async function login(e) {
   toast(`Welcome back, ${A.first}!`, 'ok');
 }
 function logout() {
-  if (S.admin) { signOutStaff(); toast('Signed out of clinic staff mode.'); return showAuth('staff'); }
+  if (S.admin) { signOutStaff(); if (CLOUD) { ROSTER = []; PICK = null; S = clean({}); A = loadCloudAcct(); } toast('Signed out of clinic staff mode.'); return showAuth('staff'); }
+  if (CLOUD) { toast('Signing you out…'); return cloudLogout(); }
   try { localStorage.removeItem('mpSess'); } catch { /* ignore */ }
   toast('You are signed out.');
   showAuth('login');
@@ -814,6 +855,7 @@ async function staffLogin(e) {
       SP.since = Date.now(); saveSP();
       S.admin = true; save(); $('#sCode').value = '';
       enterApp(); toast('Signed in as clinic staff.', 'ok');
+      if (CLOUD) loadRoster();
     } else msg('#sLoginMsg', data.message || 'Sign-in failed.', 'err');
   } catch (err) { msg('#sLoginMsg', err.message, 'err'); }
   finally { $('#sLoginBtn').disabled = false; }
@@ -852,7 +894,7 @@ function openEdit() {
   for (const [id, k] of Object.entries(m)) $('#' + id).value = A[k] || '';
   editing = true; msg('#profMsg', '', ''); renderProfile(); $('#pFirst').focus();
 }
-function saveProfile(e) {
+async function saveProfile(e) {
   e.preventDefault();
   const v = id => $('#' + id).value;
   const first = txt(v('pFirst'), 40), last = txt(v('pLast'), 40), email = normEmail(v('pEmail')), phone = normPhone(v('pPhone'));
@@ -860,7 +902,9 @@ function saveProfile(e) {
   const dob = /^\d{4}-\d{2}-\d{2}$/.test(v('pDob')) && v('pDob') < iso(new Date()) ? v('pDob') : '';
   const err = !first || !last ? 'Enter your first and last name.' : !email ? 'Enter a valid email address.' : !phone ? 'Enter a valid PH mobile number.' : ecPhone === null ? 'The emergency contact number is not a valid PH mobile number.' : v('pDob') && !dob ? 'Enter a valid date of birth.' : '';
   if (err) return msg('#profMsg', err, 'err');
-  Object.assign(A, { first, last, email, phone, dob, course: txt(v('pCourse'), 60), year: txt(v('pYear'), 30), sex: txt(v('pSex'), 20), blood: txt(v('pBlood'), 12), allergies: txt(v('pAllergy'), 100), conditions: txt(v('pCond'), 100), meds: txt(v('pMeds'), 100), ecName: txt(v('pEcName'), 60), ecRel: txt(v('pEcRel'), 30), ecPhone: ecPhone || '' });
+  const changes = { first, last, email, phone, dob, course: txt(v('pCourse'), 60), year: txt(v('pYear'), 30), sex: txt(v('pSex'), 20), blood: txt(v('pBlood'), 12), allergies: txt(v('pAllergy'), 100), conditions: txt(v('pCond'), 100), meds: txt(v('pMeds'), 100), ecName: txt(v('pEcName'), 60), ecRel: txt(v('pEcRel'), 30), ecPhone: ecPhone || '' };
+  if (CLOUD) { msg('#profMsg', 'Saving…', 'info'); if (!(await cloudSaveProfile({ ...A, ...changes }))) return; editing = false; render(); return toast('Profile saved.', 'ok'); }
+  Object.assign(A, changes);
   saveAcct(); editing = false; render(); toast('Profile saved.', 'ok');
 }
 async function changePw(e) {
@@ -904,13 +948,28 @@ document.addEventListener('click', e => {
   if (t.dataset.t) { selTime = t.dataset.t; render(); }
   if (t.id === 'confirm') {
     if (!selDate || !selTime) return toast('Pick a date and a time first.', 'err');
+    if (CLOUD) { t.disabled = true; cloudPatch({ action: 'book', date: selDate, time: selTime }, 'Booking confirmed.').then(ok => { if (ok) show('appt'); else t.disabled = false; }); return; }
     S.booking = { date: selDate, label: fmtDate(selDate), time: selTime };
     notify(`Your clinic visit is booked: ${S.booking.label}, ${S.booking.time} at ${LOC()}.`, 'ok');
     save(); render(); toast('Booking confirmed.', 'ok'); show('appt');
   }
+  if (t.id === 'cancel' && CLOUD) { if (confirm('Cancel your clinic appointment?')) { selTime = null; cloudPatch({ action: 'cancel' }, 'Appointment cancelled.'); } return; }
   if (t.id === 'cancel' && confirm('Cancel your clinic appointment?')) { S.booking = null; S.cleared = null; selTime = null; notify('You cancelled your clinic appointment.', 'info'); save(); render(); toast('Appointment cancelled.'); }
   if (t.id === 'rebook') { selDate = S.booking ? S.booking.date : null; selTime = S.booking ? S.booking.time : null; S.booking = null; save(); render(); }
   // clinic staff: schedule & records
+  if (CLOUD && (t.dataset.slotT || t.dataset.slotD)) {
+    const sl = { timesOff: [...S.slots.timesOff], datesOff: [...S.slots.datesOff] }, k = t.dataset.slotT ? 'timesOff' : 'datesOff', v = t.dataset.slotT || t.dataset.slotD;
+    sl[k] = sl[k].includes(v) ? sl[k].filter(y => y !== v) : [...sl[k], v];
+    return saveCloudSettings({ slots: sl, clinic: S.clinic });
+  }
+  if (t.dataset.pick) pickStudent(t.dataset.pick);
+  if (t.dataset.clr) { staffReview(t.dataset.clr, 'clear').then(r => { if (r) { SP.stats.cleared++; saveSP(); toast(`Student marked as cleared.${emailNote(r.email)}`, 'ok'); } }); return; }
+  if (t.dataset.unclr) { staffReview(t.dataset.unclr, 'unclear').then(r => { if (r) toast('Clearance undone.'); }); return; }
+  if (t.dataset.cnl) { if (confirm('Cancel this appointment? The student will be notified in the app.')) staffReview(t.dataset.cnl, 'cancelBooking').then(r => { if (r) toast('Appointment cancelled.'); }); return; }
+  if (t.id === 'a0Login') return cloudLogin('login');
+  if (t.id === 'a0Google') return cloudLogin('google');
+  if (t.id === 'a0Reset') return cloudResetPassword();
+  if (CLOUD && t.dataset.auth === 'register' && !$('#aLogin').hidden) return cloudLogin('signup');
   if (t.dataset.slotT) { const x = S.slots.timesOff, v = t.dataset.slotT; S.slots.timesOff = x.includes(v) ? x.filter(y => y !== v) : [...x, v]; save(); render(); }
   if (t.dataset.slotD) { const x = S.slots.datesOff, v = t.dataset.slotD; S.slots.datesOff = x.includes(v) ? x.filter(y => y !== v) : [...x, v]; save(); render(); }
   if (t.id === 'staffCancelAppt' && confirm('Cancel this appointment? The student will be notified in the app.')) {
@@ -919,7 +978,7 @@ document.addEventListener('click', e => {
   if (t.id === 'clearBtn') { S.cleared = { at: Date.now() }; SP.stats.cleared++; saveSP(); notify('You\'re cleared! Clinic staff completed your clinic pre-clearance.', 'ok'); save(); render(); sendCleared(); }
   if (t.id === 'unclear') { S.cleared = null; save(); render(); toast('Clearance undone.'); }
   if (t.id === 'recheck') checkServices().then(render);
-  if (t.id === 'clearInbox') { S.inbox = []; save(); render(); }
+  if (t.id === 'clearInbox') { if (CLOUD) return cloudPatch({ action: 'clearInbox' }); S.inbox = []; save(); render(); }
   if (t.id === 'installBtn2') { if (deferredPrompt) installApp(); else msgInstall(); }
   // clinic staff
   if (t.dataset.ap !== undefined) { rejecting = null; staffDecision(DOCS[t.dataset.ap], 'approved'); }
@@ -940,15 +999,19 @@ document.addEventListener('click', e => {
   if (t.id === 'refresh') loadAdvisory();
   if (t.id === 'retry') processQueue();
   if (t.id === 'mic') toggleVoice();
+  if (t.id === 'mailOff' && CLOUD) { cloudPatch({ action: 'mail', email: null }).then(ok => { if (ok) { $('#email').value = ''; $('#consent').checked = false; mailUI(); msg('#mailStat', 'Email updates turned off and your address was removed.', 'info'); } }); return; }
   if (t.id === 'mailOff') { S.mail = null; save(); $('#email').value = ''; $('#consent').checked = false; mailUI(); msg('#mailStat', 'Email updates turned off and your address was removed from this device.', 'info'); }
+  if (t.id === 'wipe' && CLOUD) { if (confirm('Delete your MediPass account data (profile, document results, booking, notes, notifications) from the MediPass database? This cannot be undone.')) cloudDeleteAccount(); return; }
   if (t.id === 'wipe' && confirm('Delete your MediPass account and all its data on this device (documents, waiting uploads, booking, notes, notifications)?')) {
     wipeLocal(); showAuth('login'); toast('Your account and data were deleted from this device.', 'ok');
   }
   if (t.id === 'saveNote') {
     const v = $('#note').value.trim().slice(0, 1000);
     if (!v) return say('Nothing to save yet. Type or speak your note first.', 'warn');
+    if (CLOUD) { cloudPatch({ action: 'note', text: v }).then(ok => { if (ok) { showNote(); say('Note saved to your account.', 'ok'); } }); return; }
     S.note = { text: v, at: Date.now() }; save(); showNote(); render(); say('Note saved.', 'ok');
   }
+  if (t.id === 'clearNote' && CLOUD) { $('#note').value = ''; cloudPatch({ action: 'note', text: '' }).then(() => { showNote(); say('', ''); }); return; }
   if (t.id === 'clearNote') { $('#note').value = ''; S.note = null; save(); showNote(); render(); say('', ''); }
   if (t.id === 'installBtn') installApp();
   if (t.id === 'installLater') { $('#installCard').hidden = true; try { localStorage.setItem('mpInstallLater', '1'); } catch { /* ignore */ } }
@@ -977,7 +1040,9 @@ $('#rPw').addEventListener('input', e => {
 });
 $('#clinicForm').addEventListener('submit', e => {
   e.preventDefault();
-  S.clinic.location = $('#cloc').value.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 60); save(); render();
+  const loc = $('#cloc').value.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 60);
+  if (CLOUD) { saveCloudSettings({ slots: S.slots, clinic: { location: loc } }).then(ok => { if (ok) msg('#clinicStat', `Saved. Students will see "${LOC()}".`, 'ok'); }); return; }
+  S.clinic.location = loc; save(); render();
   msg('#clinicStat', `Saved. Students will see "${LOC()}".`, 'ok');
 });
 function msgInstall() {
@@ -1065,7 +1130,7 @@ function net() {
   $$('.js-dot').forEach(x => x.classList.toggle('off', !on));
   $('#banner').hidden = on;
 }
-addEventListener('online', () => { net(); loadAdvisory(); checkServices(); processQueue(); toast('Back online.', 'ok'); });
+addEventListener('online', () => { net(); loadAdvisory(); checkServices(); processQueue(); cloudRefresh(); toast('Back online.', 'ok'); });
 addEventListener('offline', () => { net(); loadAdvisory(); toast('You are offline. Saved data still works.'); });
 
 let deferredPrompt = null;
@@ -1091,7 +1156,12 @@ if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !standalone() && !later()) 
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => toast('Offline mode could not be enabled in this browser.', 'err')));
 
 net(); $('#cloc').value = LOC(); fillStaffForm(); msgInstall(); showNote();
-if (S.admin && staffCode()) enterApp();
-else { if (S.admin) { S.admin = false; save(); } if (studentSignedIn()) enterApp(); else showAuth('login'); }
+// Start: cloud accounts if the server has Auth0 + the database set up, otherwise on-device accounts.
+(async () => {
+  CLOUD = await loadCloudConfig();
+  if (CLOUD) return cloudBoot();
+  if (S.admin && staffCode()) enterApp();
+  else { if (S.admin) { S.admin = false; save(); } if (studentSignedIn()) enterApp(); else showAuth('login'); }
+})();
 if (!SR) say('Voice input is not available in this browser. You can type your note instead.', 'warn');
 loadAdvisory();

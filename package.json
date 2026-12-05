@@ -4,9 +4,15 @@
   "private": true,
   "description": "MediPass: offline-capable PWA for clinic pre-clearance with OCR.space document OCR, Brevo email updates and voice input",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "node scripts/dev-server.js",
     "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "jose": "^5.10.0",
+    "pg": "^8.23.1"
   }
 }

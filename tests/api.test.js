@@ -241,6 +241,6 @@ test('notify: requires staff code and only sends templates', async () => {
 
 test('status: reports configuration without leaking secrets', async () => {
   const r = await call(status, { method: 'GET' });
-  assert.deepEqual(r.data, { ocr: true, email: true, staff: true });
+  assert.deepEqual(r.data, { ocr: true, email: true, staff: true, cloud: false, authSetup: false, database: false, auth: null });
   assert.equal(JSON.stringify(r.data).includes('secret'), false);
 });

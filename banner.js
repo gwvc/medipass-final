@@ -98,6 +98,10 @@ function bannerUI() {
   const staffFirst = (SP.name || '').split(/[\s,]+/)[0] || 'Clinic team';
   const closed = S.slots.timesOff.length + S.slots.datesOff.length;
   const step = [!!S.note, s === 5, a === 5, !!b, !!S.cleared].filter(Boolean).length;
+  // Cloud accounts: staff numbers cover every student, not just the one being reviewed.
+  const many = CLOUD && S.admin;
+  const allRev = many ? rosterWaiting() : rev, nBooked = many ? rosterBooked().length : (b ? 1 : 0);
+  const nCleared = many ? ROSTER.filter(x => x.state.cleared).length : (S.cleared ? 1 : 0);
   const B = {
     dash: ['Student portal · ' + (A ? A.campus : 'LPU Cavite'), `${greet()}, ${first}!`,
       S.cleared ? 'You\'re cleared by the clinic. You\'re all set for enrollment.'
@@ -117,14 +121,14 @@ function bannerUI() {
     notif: ['Notifications', 'Stay in the loop', 'Every result and booking update shows up here. Turn on email updates so you don\'t miss one.', '', '', 'bell'],
     profile: ['My profile', `Hi, ${first}`, 'Keep your details up to date so the clinic knows who to call and what to watch out for.', '', '', 'id'],
     sdash: ['Clinic staff portal · LPU Cavite', `${greet()}, ${staffFirst}!`,
-      rev ? `${rev} document${rev > 1 ? 's are' : ' is'} waiting for your review.` : 'No documents are waiting for review right now. Nice work!', '',
-      rev ? cta('admin', 'review', 'Open document review') : cta('appts', 'cal', 'View appointments'), 'clinic'],
-    students: ['All students', 'Student records', 'See each student\'s documents, status and booked visit at a glance.', '', '', 'id'],
+      allRev ? `${allRev} document${allRev > 1 ? 's are' : ' is'} waiting for your review.` : 'No documents are waiting for review right now. Nice work!', '',
+      allRev ? cta('admin', 'review', 'Open document review') : cta('appts', 'cal', 'View appointments'), 'clinic'],
+    students: ['All students', 'Student records', many ? `${ROSTER.length} registered student${ROSTER.length === 1 ? '' : 's'}. Tap Review to open anyone's documents.` : 'See each student\'s documents, status and booked visit at a glance.', '', '', 'id'],
     admin: ['Document review', rev ? `${rev} waiting for you` : 'All caught up', 'Check the documents the automatic OCR check couldn\'t decide on, then approve or send them back.',
       meter(a, 5, `${a} of 5 documents approved for this student`), '', 'docs'],
-    appts: ['Appointments', 'Clinic visits', b ? '1 visit booked. Students show their pass and reference code at the clinic.' : 'No visits booked yet.', '', '', 'cal'],
+    appts: ['Appointments', 'Clinic visits', nBooked ? `${nBooked} visit${nBooked > 1 ? 's' : ''} booked. Students show their pass and reference code at the clinic.` : 'No visits booked yet.', '', '', 'cal'],
     slots: ['Manage slots', 'Clinic schedule', closed ? `${closed} date${closed > 1 ? 's/times are' : '/time is'} closed. Tap any slot to open or close it.` : 'Every date and time is open. Close slots for holidays or busy days.', '', '', 'cal'],
-    clearances: ['Clearances', 'Clearance records', S.cleared ? 'This student has been cleared.' : 'Mark students as cleared after their clinic visit. They get an email right away.', '', '', 'award'],
+    clearances: ['Clearances', 'Clearance records', many ? `${nCleared} of ${ROSTER.length} students cleared. Mark students as cleared after their visit; they get an email right away.` : S.cleared ? 'This student has been cleared.' : 'Mark students as cleared after their clinic visit. They get an email right away.', '', '', 'award'],
     settings: ['Settings', 'Clinic settings', `Clinic location: ${LOC()}.`, '', '', 'clinic'],
     sprofile: ['My profile', `Hi, ${staffFirst}`, `${SP.position} · LPU Cavite Clinic`, '', '', 'id'],
   }[view];

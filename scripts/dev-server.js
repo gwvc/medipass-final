@@ -20,16 +20,19 @@ if (existsSync(envFile)) {
 }
 
 const vercel = JSON.parse(readFileSync(path.join(root, 'vercel.json'), 'utf8'));
+// Tests can point the app at a fake Auth0 on http://127.0.0.1 (DEV_CSP_CONNECT), which the real CSP would block.
+const extraConnect = process.env.DEV_CSP_CONNECT || '';
 const headerRules = vercel.headers.map(r => ({
   re: new RegExp('^' + r.source.replace(/\./g, '\\.') + '$'),
-  headers: r.headers,
+  headers: r.headers.map(h => (extraConnect && h.key === 'Content-Security-Policy'
+    ? { ...h, value: h.value.replace("connect-src 'self'", "connect-src 'self' " + extraConnect).replace('; upgrade-insecure-requests', '') } : h)),
 }));
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml',
 };
-const PUBLIC = new Set(['/index.html', '/app.js', '/banner.js', '/styles.css', '/sw.js', '/manifest.webmanifest']);
+const PUBLIC = new Set(['/index.html', '/app.js', '/banner.js', '/cloud.js', '/vendor/auth0-spa-js.production.js', '/styles.css', '/sw.js', '/manifest.webmanifest']);
 
 function applyHeaders(pathname, res) {
   for (const rule of headerRules) if (rule.re.test(pathname)) for (const h of rule.headers) res.setHeader(h.key, h.value);
@@ -62,7 +65,9 @@ const server = http.createServer(async (req, res) => {
     const full = path.join(root, p);
     await stat(full);
     res.setHeader('Content-Type', TYPES[path.extname(full)] || 'application/octet-stream');
-    res.end(await readFile(full));
+    let data = await readFile(full);
+    if (extraConnect && p === '/index.html') data = data.toString('utf8').replace("connect-src 'self'", "connect-src 'self' " + extraConnect); // the <meta> CSP too
+    res.end(data);
   } catch { res.statusCode = 404; res.end('Not found'); }
 });
 

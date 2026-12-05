@@ -522,3 +522,20 @@ body.signed-out{background:var(--bg)}
   [data-mode=staff] .auth-main{background:radial-gradient(60% 50% at 100% 0%,#eef0fb 0%,transparent 70%),#fff}
 }
 @media (min-width:760px){.auth-pane{margin:auto 0}}
+
+/* ---------- Cloud accounts (Auth0) ---------- */
+body:not(.cloud) .cloud-only{display:none!important}
+body.cloud .local-only{display:none!important}
+.btn.lg{padding:12px 16px;font-size:14.5px}
+.or{display:flex;align-items:center;gap:10px;margin:14px 0;color:var(--mute-2);font-size:12px}
+.or::before,.or::after{content:"";flex:1;border-top:1px solid var(--line)}
+#cloudLogin .msg{margin-top:12px}
+.pick{display:flex;align-items:center;gap:10px;padding:0 0 12px;margin-bottom:6px;border-bottom:1px solid var(--line-2)}
+.pick select{margin:0;flex:1}
+.pick .alert{margin:0;flex:1}
+.pick-lbl{margin:0;font-size:12px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.splash{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:var(--red);color:#fff;z-index:50}
+.splash b{font-size:20px;letter-spacing:-.01em}
+.splash .as-mark{width:56px;height:56px;border-radius:16px;animation:spl 1.2s ease-in-out infinite}
+@keyframes spl{0%,100%{transform:scale(1)}50%{transform:scale(.92)}}
+@media (prefers-reduced-motion:reduce){.splash .as-mark{animation:none}}

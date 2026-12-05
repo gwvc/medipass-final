@@ -4,11 +4,16 @@
 // 2) The rules in lib/rules.js decide: accepted / rejected / review.
 // 3) If the student opted in with an email address, Brevo sends the matching email.
 // The file and its text are NOT stored anywhere by MediPass; only the verdict is returned.
+// Cloud accounts: with "Authorization: Bearer <Auth0 token>", the verdict is also saved to the student's
+// record (and the email address comes from their saved opt-in, not from the request).
 import { send, fail, originAllowed, rateLimited, readJson } from '../lib/http.js';
 import { DOC_TYPES, checkFile, normalizeEmail, maskEmail } from '../lib/validate.js';
 import { ocr, OcrError } from '../lib/ocr.js';
 import { evaluate } from '../lib/rules.js';
 import { sendEmail, buildMessage, EmailError } from '../lib/email.js';
+import { hasBearer, requireUser, AuthError } from '../lib/auth.js';
+import { getStudent, updateState } from '../lib/store.js';
+import { addInbox } from '../lib/state.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return fail(res, 405, 'METHOD', 'Use POST.');
@@ -24,8 +29,19 @@ export default async function handler(req, res) {
   const file = checkFile(mimeType, content);
   if (!file.ok) return fail(res, 400, file.error, file.message);
 
+  // Cloud accounts: check the sign-in and load the student's record first.
+  let user = null, student = null;
+  if (hasBearer(req)) {
+    try { user = await requireUser(req); }
+    catch (e) { if (e instanceof AuthError) return fail(res, e.code === 'CLOUD_OFF' ? 503 : 401, 'AUTH_' + e.code, e.message); throw e; }
+    try { student = await getStudent(user.sub); }
+    catch { return fail(res, 503, 'DB', 'The MediPass database is not reachable right now. Your file is saved and will be retried.'); }
+    if (!student || !student.profile) return fail(res, 403, 'NO_PROFILE', 'Finish your profile before uploading documents.');
+  }
+
   let to = null;
-  if (email) {
+  if (student) to = student.state.mail ? student.state.mail.email : null;
+  else if (email) {
     to = normalizeEmail(email);
     if (!to) return fail(res, 400, 'BAD_EMAIL', 'Enter a valid email address.');
   }
@@ -58,5 +74,28 @@ export default async function handler(req, res) {
   }
 
   const { short, ...publicResult } = result;
+
+  // Cloud accounts: save the verdict to the student's record.
+  if (student) {
+    const status = { accepted: 'Approved', rejected: 'Rejected', review: 'Review' }[result.verdict];
+    const name = String(body.name || docType).replace(/[\u0000-\u001f\u007f<>]/g, '').slice(0, 100);
+    try {
+      const r = await updateState(user.sub, s => {
+        const doc = { name, status, source: 'auto', at: Date.now(), ocr: { words: result.words, confidence: result.confidence, matched: result.matched || [], engine: result.engine } };
+        if (result.verdict !== 'accepted' && result.reason) doc.reason = result.reason;
+        if (notify.requested) doc.mailLine = notify.sent ? `Email sent to ${notify.to}` : `Email not sent: ${notify.message}`;
+        s.docs[docType] = doc;
+        if (status !== 'Approved') s.cleared = null;
+        const d = docType.toLowerCase();
+        addInbox(s, { accepted: `Your ${d} was verified and accepted.`, rejected: `Please resubmit your ${d}: ${result.reason}`, review: `Your ${d} was received and is waiting for a quick check by clinic staff.` }[result.verdict],
+          { accepted: 'ok', rejected: 'err', review: 'info' }[result.verdict]);
+        return '';
+      });
+      return send(res, 200, { ...publicResult, notify, state: r.student ? r.student.state : undefined });
+    } catch (e) {
+      console.error('verify: db error', e.code || e.name);
+      return fail(res, 503, 'DB', 'The document was checked, but the result could not be saved. It will be retried.');
+    }
+  }
   return send(res, 200, { ...publicResult, notify });
 }
