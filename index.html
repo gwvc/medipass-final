@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.open-meteo.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="MediPass: digital clinic pre-clearance and appointment system">
+<title>MediPass | Clinic Pre-Clearance</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#8b0000">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <div class="logo" aria-hidden="true">🛡️</div>
+  <h1>MediPass <small>LPU Cavite Clinic · Pre-Clearance</small></h1>
+  <button class="pill" id="role" type="button" aria-label="Switch role (currently Student)">Student</button>
+  <span id="net" class="pill" role="status">Online</span>
+</header>
+<div id="banner" class="banner" hidden role="alert">⚠️ You are offline. MediPass still works with your saved data. New uploads are saved and will be verified automatically when you reconnect.</div>
+
+<main>
+ <!-- ============ DASHBOARD ============ -->
+ <section id="dash" class="view on" aria-labelledby="dashTitle">
+  <h2 id="dashTitle" hidden>Dashboard</h2>
+  <div class="card" id="installCard" hidden>
+   <h2>📲 Install MediPass</h2>
+   <p class="muted" id="installText">Install MediPass on your phone or computer so it opens like an app and works offline.</p>
+   <div class="row"><button id="installBtn" type="button">Install app</button><button class="ghost" id="installLater" type="button">Not now</button></div>
+  </div>
+
+  <div class="card"><h2>Clearance progress</h2><ol class="steps" id="steps"></ol></div>
+  <div class="stats">
+   <div class="stat"><b id="sSub">0/5</b>Submitted</div>
+   <div class="stat"><b id="sApp">0</b>Approved</div>
+   <div class="stat"><b id="sBook">—</b>Booking</div>
+  </div>
+
+  <div class="grid2">
+   <div class="card adv"><h2>🌡️ Campus heat advisory</h2>
+    <div id="adv" class="muted" aria-live="polite">Loading…</div>
+    <button class="ghost mt" id="refresh" type="button">Refresh</button></div>
+
+   <div class="card"><h2>📱 SMS updates</h2>
+    <p class="muted">Get a text when a document is accepted, needs resubmission, or is approved by the clinic. Sent with Twilio.</p>
+    <form id="smsForm" novalidate>
+     <label for="phone">PH mobile number</label>
+     <input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0917 123 4567" maxlength="20">
+     <label class="check"><input id="consent" type="checkbox"> I agree to receive SMS from MediPass about my clearance. My number is used only to send these texts.</label>
+     <div class="row"><button type="submit">Save</button><button class="ghost" id="smsOff" type="button">Turn off</button></div>
+    </form>
+    <div id="smsStat" class="msg" role="status" aria-live="polite"></div>
+   </div>
+  </div>
+
+  <div class="card"><h2>📝 Health notes for the clinic</h2>
+   <p class="muted">Describe symptoms, allergies or medications. Tap Speak to use your voice, then edit before saving. You can always type instead.</p>
+   <label for="note" class="tiny muted">Your note (max 1000 characters)</label>
+   <textarea id="note" rows="4" maxlength="1000" autocomplete="off" placeholder="Type here or use the voice button…"></textarea>
+   <div class="row"><button id="mic" type="button" aria-describedby="micnote">🎤 Speak</button><button id="saveNote" type="button">Save note</button><button class="ghost" id="clearNote" type="button">Clear</button></div>
+   <p id="micnote" class="muted tiny">The microphone is requested only when you tap Speak. Speech is handled by your browser's speech service and is never stored by MediPass.</p>
+   <div id="vstat" class="msg" role="status" aria-live="polite"></div>
+   <div id="saved" class="muted mt"></div>
+  </div>
+
+  <div class="card"><h2>🔒 Privacy</h2>
+   <p class="muted">Your document list, booking, notes and phone number are kept on this device. When you upload a document, it is sent over HTTPS to the MediPass server, which asks Google Cloud Vision to read it. MediPass does not store the file or its text. Your phone number is sent to Twilio only to deliver texts you agreed to. No student number, password or location is collected.</p>
+   <button class="ghost" id="wipe" type="button">Delete all my data</button>
+  </div>
+ </section>
+
+ <!-- ============ DOCUMENTS ============ -->
+ <section id="docs" class="view" aria-labelledby="docsTitle">
+  <div class="card"><h2 id="docsTitle">Required documents</h2>
+   <div id="svcWarn" class="msg warn" hidden></div>
+   <div id="docList"></div>
+   <p class="muted mt">JPG, PNG or PDF. Photos are resized automatically; PDFs up to 3 MB. Each file is read by Google Cloud Vision: clear documents are accepted right away, unclear ones are sent back with a reason, and anything in between goes to clinic staff.</p>
+   <div class="row" id="retryRow" hidden><button class="ghost" id="retry" type="button">Retry waiting uploads now</button></div>
+  </div>
+  <input type="file" id="file" accept=".pdf,.jpg,.jpeg,.png,image/jpeg,image/png,application/pdf" hidden>
+ </section>
+
+ <!-- ============ BOOKING ============ -->
+ <section id="book" class="view" aria-labelledby="bookTitle">
+  <div class="card"><h2 id="bookTitle">Book a clinic slot</h2><div id="bookBody"></div></div>
+ </section>
+
+ <!-- ============ CLINIC REVIEW (staff) ============ -->
+ <section id="admin" class="view" aria-labelledby="adminTitle">
+  <div class="card"><h2 id="adminTitle">🩺 Clinic staff: document review</h2>
+   <p class="muted">Documents the OCR check couldn't decide on are waiting here. You can also overrule an automatic decision.</p>
+   <div id="adminList"></div></div>
+ </section>
+</main>
+
+<nav aria-label="Main">
+ <button type="button" data-v="dash" class="on" aria-current="page">🏠 Dashboard</button>
+ <button type="button" data-v="docs">📄 Documents</button>
+ <button type="button" data-v="book">📅 Book slot</button>
+ <button type="button" data-v="admin" id="adminTab" hidden>🩺 Review</button>
+</nav>
+
+<dialog id="staffDlg" aria-labelledby="staffTitle">
+ <form id="staffForm" novalidate>
+  <h2 id="staffTitle">Clinic staff sign-in</h2>
+  <p class="muted">Enter the staff code to open the Review screen. The code is checked by the server.</p>
+  <label for="staffCode">Staff code</label>
+  <input id="staffCode" type="password" autocomplete="current-password" maxlength="100">
+  <div id="staffMsg" class="msg" role="alert"></div>
+  <div class="row"><button type="submit" id="staffGo">Sign in</button><button class="ghost" type="button" id="staffCancel">Cancel</button></div>
+ </form>
+</dialog>
+
+<dialog id="rejDlg" aria-labelledby="rejTitle">
+ <form id="rejForm" novalidate>
+  <h2 id="rejTitle">Request resubmission</h2>
+  <label for="rejReason">Reason shown to the student (and sent by SMS)</label>
+  <input id="rejReason" type="text" maxlength="120" value="Document is blurry. Please upload a clearer scan.">
+  <div class="row"><button type="submit">Send back</button><button class="ghost" type="button" id="rejCancel">Cancel</button></div>
+ </form>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

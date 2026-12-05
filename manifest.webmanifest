@@ -1,0 +1,19 @@
+{
+  "name": "MediPass - Clinic Pre-Clearance",
+  "short_name": "MediPass",
+  "description": "Digital clinic pre-clearance and appointment system",
+  "id": "./",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#8b0000",
+  "theme_color": "#8b0000",
+  "lang": "en",
+  "categories": ["medical", "education"],
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
