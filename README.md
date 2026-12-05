@@ -20,8 +20,13 @@ MediPass is an installable, offline-capable web app (PWA) that lets students sub
 |---|---|
 | Document upload + OCR check | Student uploads 5 required documents (JPG, PNG or PDF). Photos are compressed in the browser to fit the 1 MB limit, then the server sends them to OCR.space. Clear documents are auto-accepted; blank or clearly wrong ones are sent back with a reason; borderline and mostly handwritten ones go to clinic staff. Photo tips are shown on the upload screen. |
 | Email updates | Student opts in with an email address. Brevo sends an email after each automatic check and after each staff decision. |
-| Clinic staff review | Staff sign in with a staff code (checked on the server), see the OCR results, and approve or reject. Rejections include a reason that is also texted to the student. |
-| Slot booking | Unlocks once all 5 documents are approved. |
+| Clinic staff review | Staff sign in with a staff code (checked on the server), see the OCR results, and approve or reject. Rejections include a reason that is also emailed to the student. |
+| Slot booking | Month calendar and time slots; unlocks once all 5 documents are approved. Dates/times closed by staff are crossed out. |
+| My clearance | The 5 clearance requirements and the health notes (voice input). |
+| My appointment | Booking pass with a reference code to show at the clinic (works offline). |
+| Notifications | In-app history of every result and booking update (unread badge), plus email update settings. |
+| My profile | Optional display name, install button, privacy controls. |
+| Clinic staff pages | Dashboard, All students, Document review, Appointments, Manage slots (open/close dates and times), Clearances (Mark as cleared → email to the student), Settings (clinic location, server status). |
 | Health notes with voice input | Tap **Speak**, talk, edit the text, then save. Typing always works too. |
 | Campus heat advisory | Live temperature for LPU Cavite from Open-Meteo (extra public API, no key), with the last reading shown offline. |
 | Offline + install | Service worker caches the app; installable on Android, iOS, Windows, macOS and ChromeOS. |
@@ -171,12 +176,12 @@ After installing, MediPass opens in its own window without the browser bar.
 ```
 index.html            App shell (UI)
 styles.css            Styles (responsive, dark mode)
-app.js                Front-end logic: uploads, offline queue, email opt-in, staff review, voice, booking
+app.js                Front-end logic: navigation, uploads, offline queue, notifications, booking, staff pages, voice
 sw.js                 Service worker (offline caching)
 manifest.webmanifest  PWA manifest
 icons/                App icons (any + maskable + Apple)
 api/verify.js         POST: OCR.space → verdict → Brevo email
-api/notify.js         POST: staff decision email (needs staff code)
+api/notify.js         POST: staff decision / cleared email (needs staff code)
 api/staff.js          POST: checks the staff code
 api/status.js         GET: which services are configured
 lib/                  Shared server code (ocr.js, rules.js, email.js, validate.js, http.js)
