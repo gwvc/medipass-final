@@ -33,8 +33,8 @@ export default async function handler(req, res) {
   // --- API 1: OCR.space ---
   let result;
   try {
-    const { text, confidence } = await ocr(mimeType, content);
-    result = evaluate(docType, text, confidence);
+    const { text, confidence, engine } = await ocr(mimeType, content);
+    result = { ...evaluate(docType, text, confidence), engine };
   } catch (e) {
     if (e instanceof OcrError) {
       const status = { NOT_CONFIGURED: 503, AUTH: 502, QUOTA: 503, TIMEOUT: 504, NETWORK: 502, UPSTREAM: 502, TOO_LARGE: 413, UNREADABLE: 422 }[e.code] || 502;

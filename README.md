@@ -18,7 +18,7 @@ MediPass is an installable, offline-capable web app (PWA) that lets students sub
 
 | Feature | What it does |
 |---|---|
-| Document upload + OCR check | Student uploads 5 required documents (JPG, PNG or PDF). Photos are compressed in the browser to fit the 1 MB limit, then the server sends them to OCR.space. Clear documents are auto-accepted, unreadable or wrong ones are sent back with a reason, and borderline ones go to clinic staff. |
+| Document upload + OCR check | Student uploads 5 required documents (JPG, PNG or PDF). Photos are compressed in the browser to fit the 1 MB limit, then the server sends them to OCR.space. Clear documents are auto-accepted; blank or clearly wrong ones are sent back with a reason; borderline and mostly handwritten ones go to clinic staff. Photo tips are shown on the upload screen. |
 | SMS updates | Student opts in with a PH mobile number. Twilio sends a text after each automatic check and after each staff decision. |
 | Clinic staff review | Staff sign in with a staff code (checked on the server), see the OCR results, and approve or reject. Rejections include a reason that is also texted to the student. |
 | Slot booking | Unlocks once all 5 documents are approved. |
@@ -47,9 +47,10 @@ The API keys never reach the browser. The front end only talks to our own `/api/
 
 ### OCR.space API (document reading)
 - **Endpoint:** `POST https://api.ocr.space/parse/image`
-- **Request:** form fields `base64Image` (`data:<type>;base64,…`), `filetype` (`JPG`/`PNG`/`PDF`), `OCREngine=2`, `scale=true`, `detectOrientation=true`.
+- **Request:** form fields `base64Image` (`data:<type>;base64,…`), `filetype` (`JPG`/`PNG`/`PDF`), `OCREngine`, `scale=true`, `detectOrientation=true`.
+- **Engines:** MediPass tries **Engine 3** first (better with handwriting, more languages, smaller free quota). If it fails or reads fewer than 20 words, **Engine 2** is tried and the result that read more is kept. Set `OCR_ENGINE=2` to always use Engine 2.
 - **Access method:** API key (`OCR_SPACE_API_KEY`) sent in the `apikey` HTTP header on every request. The key lives only on the server.
-- **Free plan:** no credit card; 25,000 requests/month, 500/day per IP, 1 MB per file, 3 pages per PDF.
+- **Free plan:** no credit card; 25,000 requests/month (plus a smaller Engine 3 quota), 500/day per IP, 1 MB per file, 3 pages per PDF.
 - **Response used:** `ParsedResults[].ParsedText`. Errors are read from `IsErroredOnProcessing` / `ErrorMessage` (OCR.space often reports errors inside a 200 response).
 - **Why not Google Cloud Vision (the API in the original proposal)?** Vision requires a billing account with a credit/debit card, and the free trial does not accept prepaid cards. OCR.space does the same job (image/PDF → text) with a free key.
 
@@ -120,6 +121,7 @@ After installing, MediPass opens in its own window without the browser bar.
 2. **SMS opt-in:** Dashboard → SMS updates → enter a *verified* number → tick consent → Save.
 3. **Accepted document:** Documents → Medical certificate → Upload a clear photo of a real or sample medical certificate. Expect **Approved**, an OCR line ("… words read · …% confidence") and **SMS sent**. Check the phone.
 4. **Rejected document:** Upload a blank or very blurry photo. Expect **Rejected** with a reason, plus an SMS asking to resubmit.
+   **Handwritten document:** Upload a mostly handwritten certificate. Expect **Staff review** (not rejected).
 5. **Wrong document:** Upload a clear photo of something unrelated (e.g. a page of notes) as "Chest X-ray". Expect **Rejected: doesn't look like a chest x-ray**.
 6. **Staff review:** Tap **Student** in the header → enter the staff code → **Review** tab → Approve or Reject (with reason). The student gets an SMS.
 7. **Booking:** Once all 5 documents are approved, Book slot → pick date and time → Confirm.
@@ -156,6 +158,7 @@ After installing, MediPass opens in its own window without the browser bar.
 - Student data lives on the device (localStorage/IndexedDB), so staff review works on the same device in this demo. A production version would use a database and real accounts (the proposal lists Auth0 + MySQL).
 - The staff code is a shared secret, not per-user login.
 - Rate limiting is per serverless instance (best-effort), not global.
+- Handwriting is hard for any OCR. Mostly handwritten documents usually go to staff review instead of being auto-approved.
 - OCR rules are keyword-based; staff can always overrule them. OCR.space gives no confidence score, so blurriness is judged by how much text was read.
 - OCR.space free plan: 1 MB per file and 3 PDF pages; free-tier servers are in the US.
 - Twilio trial accounts only send to verified numbers, and messages start with a "Sent from your Twilio trial account" prefix.

@@ -29,6 +29,7 @@ function clean(o) {
         words: Math.max(0, Math.min(99999, Number(x.ocr.words) || 0)),
         confidence: typeof x.ocr.confidence === 'number' ? Math.max(0, Math.min(1, x.ocr.confidence)) : null,
         matched: Array.isArray(x.ocr.matched) ? x.ocr.matched.slice(0, 6).map(m => String(m).slice(0, 20)) : [],
+        engine: [2, 3].includes(x.ocr.engine) ? x.ocr.engine : null,
       };
       r.docs[d] = doc;
     }
@@ -57,6 +58,7 @@ function toast(msg, type = '') {
 }
 function msg(sel, text, type) { const el = $(sel); el.textContent = text || ''; el.className = 'msg ' + (text ? type : ''); }
 const LABEL = { Review: 'Staff review', Queued: 'Waiting', Checking: 'Checking…' };
+const wordsTxt = n => n + (n === 1 ? ' word' : ' words');
 
 /* ===================== RENDERING ===================== */
 function render() {
@@ -71,7 +73,7 @@ function render() {
   $('#docList').innerHTML = DOCS.map((d, i) => {
     const x = S.docs[d], t = st(d);
     const busy = t === 'Checking';
-    const ocr = x && x.ocr ? `<small class="ocr">OCR: ${x.ocr.words} words read${x.ocr.confidence !== null ? ' · ' + Math.round(x.ocr.confidence * 100) + '% confidence' : ''}${x.source === 'staff' ? ' · decided by clinic staff' : x.source === 'auto' ? ' · automatic check' : ''}</small>` : '';
+    const ocr = x && x.ocr ? `<small class="ocr">OCR: ${wordsTxt(x.ocr.words)} read${x.ocr.confidence !== null ? ' · ' + Math.round(x.ocr.confidence * 100) + '% confidence' : ''}${x.source === 'staff' ? ' · decided by clinic staff' : x.source === 'auto' ? ' · automatic check' : ''}</small>` : '';
     return `<div class="doc"><div class="info">${esc(d)}
         <small>${x ? esc(x.name) : 'Not yet uploaded'}</small>
         ${x && x.reason ? `<small class="reason">${t === 'Rejected' ? 'Resubmit: ' : ''}${esc(x.reason)}</small>` : ''}
@@ -86,7 +88,7 @@ function render() {
   const reviewable = DOCS.filter(d => ['Review', 'Approved', 'Rejected'].includes(st(d)));
   $('#adminList').innerHTML = reviewable.map(d => {
     const i = DOCS.indexOf(d), x = S.docs[d], t = st(d);
-    const info = x.ocr ? `${x.ocr.words} words read${x.ocr.confidence !== null ? ' · ' + Math.round(x.ocr.confidence * 100) + '% conf.' : ''}${x.ocr.matched.length ? ' · found: ' + esc(x.ocr.matched.join(', ')) : ''}` : '';
+    const info = x.ocr ? `${wordsTxt(x.ocr.words)} read${x.ocr.engine ? ' (engine ' + x.ocr.engine + ')' : ''}${x.ocr.confidence !== null ? ' · ' + Math.round(x.ocr.confidence * 100) + '% conf.' : ''}${x.ocr.matched.length ? ' · found: ' + esc(x.ocr.matched.join(', ')) : ''}` : '';
     return `<div class="doc"><div class="info">${esc(d)}<small>Student file · ${esc(x.name)}</small>${info ? `<small class="ocr">${info}</small>` : ''}${x.reason ? `<small class="reason">${esc(x.reason)}</small>` : ''}</div>
       <span class="tag ${t}">${LABEL[t] || t}</span>
       <div class="acts">${t !== 'Approved' ? `<button type="button" data-ap="${i}">Approve</button>` : ''}${t !== 'Rejected' ? `<button class="ghost" type="button" data-rj="${i}">Reject</button>` : ''}</div></div>`;
@@ -111,7 +113,7 @@ function render() {
 class NetError extends Error { constructor(kind, message) { super(message); this.kind = kind; } }
 
 // Calls our own /api functions. Throws NetError for offline/timeouts; returns { status, data } otherwise.
-async function api(path, { method = 'POST', body, headers = {}, timeout = 35000 } = {}) {
+async function api(path, { method = 'POST', body, headers = {}, timeout = 65000 } = {}) {
   if (!navigator.onLine) throw new NetError('offline', 'You are offline.');
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), timeout);
@@ -260,7 +262,7 @@ async function processQueue() {
 
 function applyVerdict(d, name, data) {
   const status = { accepted: 'Approved', rejected: 'Rejected', review: 'Review' }[data.verdict];
-  const doc = { name, status, source: 'auto', ocr: { words: data.words, confidence: data.confidence, matched: data.matched || [] } };
+  const doc = { name, status, source: 'auto', ocr: { words: data.words, confidence: data.confidence, matched: data.matched || [], engine: [2, 3].includes(data.engine) ? data.engine : null } };
   if (data.verdict !== 'accepted' && data.reason) doc.reason = data.reason;
   if (data.notify && data.notify.requested) doc.smsLine = data.notify.sent ? `📱 SMS sent to ${data.notify.to}` : `📱 SMS not sent: ${data.notify.message}`;
   S.docs[d] = doc;

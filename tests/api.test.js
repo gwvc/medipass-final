@@ -28,7 +28,10 @@ before(async () => {
         if (mode.ocr === 'auth') { res.writeHead(403); return res.end('The API key is invalid or not provided.'); }
         if (mode.ocr === 'quota') { res.writeHead(403); return res.end('You may only perform this action upto maximum 180 number of times within 3600 seconds'); }
         if (mode.ocr === 'toolarge') return json(200, { OCRExitCode: 99, IsErroredOnProcessing: true, ErrorMessage: ['File failed validation. File size exceeds the maximum permissible file size limit of 1024 KB'] });
-        return json(200, { OCRExitCode: 1, IsErroredOnProcessing: false, ParsedResults: [{ ParsedText: mode.text ?? GOOD_TEXT, FileParseExitCode: 1 }] });
+        const engine = new URLSearchParams(body).get('OCREngine');
+        if (engine === '3' && mode.e3 === 'error') return json(200, { OCRExitCode: 3, IsErroredOnProcessing: true, ErrorMessage: ['Engine 3 limit reached for this month'] });
+        const text = engine === '3' && mode.e3 !== undefined && mode.e3 !== 'error' ? mode.e3 : (engine === '2' && mode.e2 !== undefined ? mode.e2 : (mode.text ?? GOOD_TEXT));
+        return json(200, { OCRExitCode: 1, IsErroredOnProcessing: false, ParsedResults: [{ ParsedText: text, FileParseExitCode: 1 }] });
       }
       if (req.url.includes('/Messages.json')) {
         if (mode.twilio === 'unverified') return json(400, { code: 21608, message: 'unverified', status: 400 });
@@ -87,6 +90,7 @@ test('verdict rules: accepted / rejected / review', () => {
   assert.equal(evaluate('Medical certificate', GOOD_TEXT).verdict, 'accepted');
   assert.equal(evaluate('Medical certificate', GOOD_TEXT, 0.95).verdict, 'accepted');
   assert.equal(evaluate('Medical certificate', 'blur', 0.9).verdict, 'rejected');
+  assert.equal(evaluate('Medical certificate', 'MEDICAL CERTIFICATE Dr Santos clinic', null).verdict, 'review', 'little text (handwritten) goes to staff, not rejected');
   assert.equal(evaluate('Medical certificate', GOOD_TEXT, 0.4).verdict, 'rejected');
   assert.equal(evaluate('Chest X-ray', GOOD_TEXT.replace(/chest|x-ray|lung|heart|findings|impression/gi, ''), 0.95).verdict, 'rejected');
   assert.equal(evaluate('Medical certificate', GOOD_TEXT, 0.7).verdict, 'review');
@@ -110,7 +114,9 @@ test('verify: accepted image, OCR.space key sent in apikey header, SMS sent', as
   const form = new URLSearchParams(v.body);
   assert.match(form.get('base64Image'), /^data:image\/jpeg;base64,/);
   assert.equal(form.get('filetype'), 'JPG');
-  assert.equal(form.get('OCREngine'), '2');
+  assert.equal(form.get('OCREngine'), '3', 'Engine 3 is tried first');
+  assert.equal(calls.filter(c => c.url === '/parse/image').length, 1, 'no fallback needed for a clear document');
+  assert.equal(r.data.engine, 3);
   const t = calls.find(c => c.url.includes('/Messages.json'));
   assert.equal(t.headers.authorization, 'Basic ' + Buffer.from('ACtest:secret-token').toString('base64'));
   assert.match(decodeURIComponent(t.body).replace(/\+/g, ' '), /medical certificate was verified/);
@@ -124,6 +130,32 @@ test('verify: PDF is sent with filetype PDF', async () => {
   assert.equal(form.get('filetype'), 'PDF');
   assert.match(form.get('base64Image'), /^data:application\/pdf;base64,/);
   assert.equal(r.data.notify.requested, false);
+});
+
+test('verify: Engine 3 error falls back to Engine 2', async () => {
+  mode.e3 = 'error';
+  const r = await call(verify, { body: { docType: 'Medical certificate', mimeType: 'image/jpeg', content: JPEG } });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.engine, 2);
+  assert.equal(r.data.verdict, 'accepted');
+  assert.deepEqual(calls.filter(c => c.url === '/parse/image').map(c => new URLSearchParams(c.body).get('OCREngine')), ['3', '2']);
+});
+
+test('verify: when Engine 3 reads little, the engine that read more wins', async () => {
+  mode.e3 = 'MEDICAL CERTIFICATE Dr clinic';
+  let r = await call(verify, { body: { docType: 'Medical certificate', mimeType: 'image/jpeg', content: JPEG } });
+  assert.equal(r.data.engine, 2); assert.equal(r.data.verdict, 'accepted');
+  mode.e2 = 'xx';
+  r = await call(verify, { body: { docType: 'Medical certificate', mimeType: 'image/jpeg', content: JPEG } });
+  assert.equal(r.data.engine, 3); assert.equal(r.data.verdict, 'review', 'handwritten-style result goes to staff review');
+});
+
+test('verify: OCR_ENGINE=2 skips Engine 3', async () => {
+  process.env.OCR_ENGINE = '2';
+  const r = await call(verify, { body: { docType: 'Medical certificate', mimeType: 'image/jpeg', content: JPEG } });
+  delete process.env.OCR_ENGINE;
+  assert.equal(r.data.engine, 2);
+  assert.equal(calls.filter(c => c.url === '/parse/image').length, 1);
 });
 
 test('verify: OCR.space quota and file-size errors are explained', async () => {
