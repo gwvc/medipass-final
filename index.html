@@ -44,15 +44,15 @@
     <div id="adv" class="muted" aria-live="polite">Loading…</div>
     <button class="ghost mt" id="refresh" type="button">Refresh</button></div>
 
-   <div class="card"><h2>📱 SMS updates</h2>
-    <p class="muted">Get a text when a document is accepted, needs resubmission, or is approved by the clinic. Sent with Twilio.</p>
-    <form id="smsForm" novalidate>
-     <label for="phone">PH mobile number</label>
-     <input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0917 123 4567" maxlength="20">
-     <label class="check"><input id="consent" type="checkbox"> I agree to receive SMS from MediPass about my clearance. My number is used only to send these texts.</label>
-     <div class="row"><button type="submit">Save</button><button class="ghost" id="smsOff" type="button">Turn off</button></div>
+   <div class="card"><h2>✉️ Email updates</h2>
+    <p class="muted">Get an email when a document is accepted, needs resubmission, or is approved by the clinic. Sent with Brevo.</p>
+    <form id="mailForm" novalidate>
+     <label for="email">Email address</label>
+     <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="juan.delacruz@gmail.com" maxlength="254">
+     <label class="check"><input id="consent" type="checkbox"> I agree to receive emails from MediPass about my clearance. My address is used only to send these updates.</label>
+     <div class="row"><button type="submit">Save</button><button class="ghost" id="mailOff" type="button">Turn off</button></div>
     </form>
-    <div id="smsStat" class="msg" role="status" aria-live="polite"></div>
+    <div id="mailStat" class="msg" role="status" aria-live="polite"></div>
    </div>
   </div>
 
@@ -67,7 +67,7 @@
   </div>
 
   <div class="card"><h2>🔒 Privacy</h2>
-   <p class="muted">Your document list, booking, notes and phone number are kept on this device. When you upload a document, it is sent over HTTPS to the MediPass server, which asks the OCR.space service to read its text. MediPass does not store the file or its text. Your phone number is sent to Twilio only to deliver texts you agreed to. No student number, password or location is collected.</p>
+   <p class="muted">Your document list, booking, notes and email address are kept on this device. When you upload a document, it is sent over HTTPS to the MediPass server, which asks the OCR.space service to read its text. MediPass does not store the file or its text. Your email address is sent to Brevo only to deliver updates you agreed to. No student number, password or location is collected.</p>
    <button class="ghost" id="wipe" type="button">Delete all my data</button>
   </div>
  </section>
@@ -118,7 +118,7 @@
 <dialog id="rejDlg" aria-labelledby="rejTitle">
  <form id="rejForm" novalidate>
   <h2 id="rejTitle">Request resubmission</h2>
-  <label for="rejReason">Reason shown to the student (and sent by SMS)</label>
+  <label for="rejReason">Reason shown to the student (and sent by email)</label>
   <input id="rejReason" type="text" maxlength="120" value="Document is blurry. Please upload a clearer scan.">
   <div class="row"><button type="submit">Send back</button><button class="ghost" type="button" id="rejCancel">Cancel</button></div>
  </form>

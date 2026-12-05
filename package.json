@@ -2,7 +2,7 @@
   "name": "medipass-final",
   "version": "1.0.0",
   "private": true,
-  "description": "MediPass: offline-capable PWA for clinic pre-clearance with OCR.space document OCR, Twilio SMS and voice input",
+  "description": "MediPass: offline-capable PWA for clinic pre-clearance with OCR.space document OCR, Brevo email updates and voice input",
   "type": "module",
   "engines": { "node": ">=20" },
   "scripts": {

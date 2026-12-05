@@ -2,10 +2,10 @@
 
 Final Project · Application Development & Emerging Technologies · BSIT 302-WMT · LPU Cavite
 
-MediPass is an installable, offline-capable web app (PWA) that lets students submit their clinic clearance documents, get them checked automatically, receive SMS updates, and book a clinic slot.
+MediPass is an installable, offline-capable web app (PWA) that lets students submit their clinic clearance documents, get them checked automatically, receive email updates, and book a clinic slot.
 
 - **OCR.space API** reads every uploaded document (OCR) so MediPass can decide whether it is clearly OK, clearly unusable, or needs a staff check.
-- **Twilio API** texts the student the result (accepted / please resubmit / approved by clinic staff).
+- **Brevo Transactional Email API** emails the student the result (accepted / please resubmit / approved by clinic staff).
 - **Voice input** (Web Speech API) for the health notes field.
 - **Offline mode**: the app opens without internet, and uploads made offline are saved and verified automatically when the connection comes back.
 
@@ -19,7 +19,7 @@ MediPass is an installable, offline-capable web app (PWA) that lets students sub
 | Feature | What it does |
 |---|---|
 | Document upload + OCR check | Student uploads 5 required documents (JPG, PNG or PDF). Photos are compressed in the browser to fit the 1 MB limit, then the server sends them to OCR.space. Clear documents are auto-accepted; blank or clearly wrong ones are sent back with a reason; borderline and mostly handwritten ones go to clinic staff. Photo tips are shown on the upload screen. |
-| SMS updates | Student opts in with a PH mobile number. Twilio sends a text after each automatic check and after each staff decision. |
+| Email updates | Student opts in with an email address. Brevo sends an email after each automatic check and after each staff decision. |
 | Clinic staff review | Staff sign in with a staff code (checked on the server), see the OCR results, and approve or reject. Rejections include a reason that is also texted to the student. |
 | Slot booking | Unlocks once all 5 documents are approved. |
 | Health notes with voice input | Tap **Speak**, talk, edit the text, then save. Typing always works too. |
@@ -32,8 +32,8 @@ MediPass is an installable, offline-capable web app (PWA) that lets students sub
 ```
  Browser / installed PWA                     Vercel (HTTPS)                         Third-party APIs
  ┌──────────────────────────┐   HTTPS/JSON   ┌───────────────────────────┐  HTTPS   ┌──────────────────────┐
- │ index.html, app.js, CSS  │ ─────────────▶ │ /api/verify   (OCR + SMS) │ ───────▶ │ OCR.space            │
- │ service worker (sw.js)   │                │ /api/notify   (staff SMS) │ ───────▶ │ Twilio Messaging     │
+ │ index.html, app.js, CSS  │ ─────────────▶ │ /api/verify (OCR + email) │ ───────▶ │ OCR.space            │
+ │ service worker (sw.js)   │                │ /api/notify (staff email) │ ───────▶ │ Brevo email          │
  │ localStorage + IndexedDB │ ◀───────────── │ /api/staff    (staff code)│          └──────────────────────┘
  │ Web Speech API (voice)   │                │ /api/status   (config)    │
  └──────────────────────────┘                └───────────────────────────┘
@@ -41,7 +41,7 @@ MediPass is an installable, offline-capable web app (PWA) that lets students sub
           └──────────────▶ Open-Meteo            Vercel environment variables
 ```
 
-The API keys never reach the browser. The front end only talks to our own `/api/*` functions, and those call OCR.space and Twilio.
+The API keys never reach the browser. The front end only talks to our own `/api/*` functions, and those call OCR.space and Brevo.
 
 ## 3. APIs and how they are accessed
 
@@ -54,29 +54,31 @@ The API keys never reach the browser. The front end only talks to our own `/api/
 - **Response used:** `ParsedResults[].ParsedText`. Errors are read from `IsErroredOnProcessing` / `ErrorMessage` (OCR.space often reports errors inside a 200 response).
 - **Why not Google Cloud Vision (the API in the original proposal)?** Vision requires a billing account with a credit/debit card, and the free trial does not accept prepaid cards. OCR.space does the same job (image/PDF → text) with a free key.
 
-### Twilio Programmable Messaging API (SMS)
-- **Endpoint:** `POST https://api.twilio.com/2010-04-01/Accounts/{AccountSid}/Messages.json`
-- **Access method:** HTTP Basic authentication on every request, with `TWILIO_ACCOUNT_SID` as the username and `TWILIO_AUTH_TOKEN` as the password (or an API Key SID/secret pair).
-- **Sender:** `TWILIO_FROM_NUMBER` or `TWILIO_MESSAGING_SERVICE_SID`.
-- The server only sends fixed message templates (`accepted`, `review`, `rejected`, `approved`), so the endpoint can't be used to send arbitrary texts.
+### Brevo Transactional Email API (email updates)
+- **Endpoint:** `POST https://api.brevo.com/v3/smtp/email` (JSON: `sender`, `to`, `subject`, `htmlContent`, `textContent`)
+- **Access method:** API key (`BREVO_API_KEY`) sent in the `api-key` HTTP header on every request. The key lives only on the server.
+- **Sender:** `MAIL_FROM`, an address verified in Brevo (e.g. your Gmail). `MAIL_FROM_NAME` sets the display name.
+- **Free plan:** no credit card; 300 emails per day.
+- The server only sends fixed message templates (`accepted`, `review`, `rejected`, `approved`), so the endpoint can't be used to send arbitrary emails.
+- **Why not Twilio SMS (the original proposal)?** Twilio's sign-up could not send its verification code to any of our PH numbers (SMS or voice), and a trial account can only text verified numbers anyway. The original proposal already allowed "SMS or email" notifications, so email keeps the same idea.
 
 ### How they work together
-Upload → **OCR.space** reads the text → rules decide *accepted / rejected / review* → **Twilio** texts the student the result. Staff decisions on "review" documents also trigger a **Twilio** text.
+Upload → **OCR.space** reads the text → rules decide *accepted / rejected / review* → **Brevo** emails the student the result. Staff decisions on "review" documents also trigger a **Brevo** email.
 
 ## 4. Setup and deployment
 
-You need free accounts on **OCR.space**, **Twilio** and **Vercel**. None of them need a credit card.
+You need free accounts on **OCR.space**, **Brevo** and **Vercel**. None of them need a credit card.
 
 ### 4.1 OCR.space
 1. Go to https://ocr.space/ocrapi → **Register for free API key**.
 2. Enter your email; the key is emailed to you (starts with `K…`). This is `OCR_SPACE_API_KEY`.
 
-### 4.2 Twilio
-1. Sign up at https://www.twilio.com/try-twilio (trial is fine).
-2. From the Console home, copy **Account SID** and **Auth Token**.
-3. **Phone Numbers → Buy a number** (trial credit covers it) → copy it in `+1…` format → `TWILIO_FROM_NUMBER`.
-4. **Trial accounts can only text verified numbers:** Phone Numbers → **Verified Caller IDs** → add each group member's PH number.
-5. **Messaging → Settings → Geo permissions →** make sure **Philippines** is enabled.
+### 4.2 Brevo
+1. Sign up at https://www.brevo.com (free plan).
+2. **Senders, Domains & Dedicated IPs → Senders → Add a sender**: use the email you want messages to come from (e.g. your Gmail) and confirm the code Brevo emails you. This is `MAIL_FROM`.
+3. **SMTP & API → API Keys → Generate a new API key** → copy it (starts with `xkeysib-`). This is `BREVO_API_KEY`.
+4. If Brevo asks you to finish your profile or activate transactional email, complete those steps first.
+5. Emails sent from a Gmail address through Brevo can land in **Spam/Promotions** the first time. Mark them "Not spam" during testing.
 
 ### 4.3 Deploy on Vercel
 1. Go to https://vercel.com → sign in with GitHub → **Add New → Project → Import** `gwvc/medipass-final`.
@@ -86,13 +88,13 @@ You need free accounts on **OCR.space**, **Twilio** and **Vercel**. None of them
    | Name | Value |
    |---|---|
    | `OCR_SPACE_API_KEY` | from 4.1 |
-   | `TWILIO_ACCOUNT_SID` | from 4.2 |
-   | `TWILIO_AUTH_TOKEN` | from 4.2 |
-   | `TWILIO_FROM_NUMBER` | from 4.2 |
+   | `BREVO_API_KEY` | from 4.2 |
+   | `MAIL_FROM` | verified sender email from 4.2 |
+   | `MAIL_FROM_NAME` | `MediPass` (optional) |
    | `STAFF_CODE` | any code you choose, 8+ characters (used for the Review screen) |
 
 4. **Deploy.** Your URL looks like `https://medipass-final.vercel.app`. Put it at the top of this README.
-5. Open `https://YOUR-URL/api/status`. It should show `"ocr":true,"twilio":true,"staff":true`.
+5. Open `https://YOUR-URL/api/status`. It should show `"ocr":true,"email":true,"staff":true`.
 
 If you change environment variables later, redeploy (Deployments → ⋯ → Redeploy).
 
@@ -100,7 +102,7 @@ If you change environment variables later, redeploy (Deployments → ⋯ → Red
 ```bash
 cp .env.example .env      # fill in your keys
 npm run dev               # http://localhost:3000
-npm test                  # automated API tests (no real keys or SMS needed)
+npm test                  # automated API tests (no real keys or emails needed)
 ```
 Requires Node.js 20+. There are no npm dependencies.
 
@@ -118,12 +120,12 @@ After installing, MediPass opens in its own window without the browser bar.
 
 ### Online tests
 1. **Status:** `/api/status` shows all three services as `true`.
-2. **SMS opt-in:** Dashboard → SMS updates → enter a *verified* number → tick consent → Save.
-3. **Accepted document:** Documents → Medical certificate → Upload a clear photo of a real or sample medical certificate. Expect **Approved**, an OCR line ("… words read · …% confidence") and **SMS sent**. Check the phone.
-4. **Rejected document:** Upload a blank or very blurry photo. Expect **Rejected** with a reason, plus an SMS asking to resubmit.
+2. **Email opt-in:** Dashboard → Email updates → enter your email → tick consent → Save.
+3. **Accepted document:** Documents → Medical certificate → Upload a clear photo of a real or sample medical certificate. Expect **Approved**, an OCR line ("… words read") and **Email sent**. Check the inbox (and spam folder).
+4. **Rejected document:** Upload a blank or very blurry photo. Expect **Rejected** with a reason, plus an email asking to resubmit.
    **Handwritten document:** Upload a mostly handwritten certificate. Expect **Staff review** (not rejected).
 5. **Wrong document:** Upload a clear photo of something unrelated (e.g. a page of notes) as "Chest X-ray". Expect **Rejected: doesn't look like a chest x-ray**.
-6. **Staff review:** Tap **Student** in the header → enter the staff code → **Review** tab → Approve or Reject (with reason). The student gets an SMS.
+6. **Staff review:** Tap **Student** in the header → enter the staff code → **Review** tab → Approve or Reject (with reason). The student gets an email.
 7. **Booking:** Once all 5 documents are approved, Book slot → pick date and time → Confirm.
 8. **Voice:** Dashboard → Speak (Chrome/Edge) → allow the microphone → talk → edit → Save note. Block the mic to see the denied message.
 
@@ -132,7 +134,7 @@ After installing, MediPass opens in its own window without the browser bar.
 2. Turn on airplane mode, or use DevTools → Network → **Offline**.
 3. Reload. The app still opens, the yellow banner and **Offline** pill appear, and the heat advisory shows the last saved reading.
 4. Upload a document. It shows **Waiting: Saved offline**.
-5. Go back online. The file is verified automatically (and the SMS is sent) without re-uploading.
+5. Go back online. The file is verified automatically (and the email is sent) without re-uploading.
 6. Tap **Speak** while offline. You get a message that voice needs internet, and typing still works.
 
 ### Error-handling tests
@@ -146,11 +148,11 @@ After installing, MediPass opens in its own window without the browser bar.
 - HTTPS everywhere (Vercel + HSTS); `upgrade-insecure-requests`.
 - **No secrets in the repo or the browser.** Keys are Vercel environment variables; `.env` is git-ignored.
 - HTTP security headers in `vercel.json`: Content-Security-Policy (no inline scripts or styles), `X-Content-Type-Options`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (microphone only for this site; camera and location off), `X-Frame-Options: DENY`.
-- Server-side validation: document type whitelist, file type + magic-byte check, 1 MB limit, PH phone format, fixed SMS templates, control characters stripped.
+- Server-side validation: document type whitelist, file type + magic-byte check, 1 MB limit, email format check, fixed email templates (reason text HTML-escaped), control characters stripped.
 - Origin check on every POST endpoint, best-effort rate limiting, and constant-time staff-code comparison.
 - All user text shown on screen is HTML-escaped; data read back from localStorage is validated.
-- Microphone permission is requested only after tapping Speak; SMS needs explicit consent.
-- Data minimisation: no student number, password or location. Files and OCR text are **not stored** by MediPass; only the verdict is kept on the device. Phone numbers are masked in replies and never logged.
+- Microphone permission is requested only after tapping Speak; email updates need explicit consent.
+- Data minimisation: no student number, password or location. Files and OCR text are **not stored** by MediPass; only the verdict is kept on the device. Email addresses are masked in replies and never logged.
 - "Delete all my data" clears localStorage, the IndexedDB upload queue and the staff session.
 
 ## 8. Known limitations
@@ -161,7 +163,7 @@ After installing, MediPass opens in its own window without the browser bar.
 - Handwriting is hard for any OCR. Mostly handwritten documents usually go to staff review instead of being auto-approved.
 - OCR rules are keyword-based; staff can always overrule them. OCR.space gives no confidence score, so blurriness is judged by how much text was read.
 - OCR.space free plan: 1 MB per file and 3 PDF pages; free-tier servers are in the US.
-- Twilio trial accounts only send to verified numbers, and messages start with a "Sent from your Twilio trial account" prefix.
+- Brevo free plan: 300 emails/day, and free-plan emails carry a small Brevo footer. Emails from a Gmail sender may go to spam at first.
 - Voice input needs Chrome, Edge or Safari plus an internet connection (Firefox has no Web Speech recognition).
 
 ## 9. Project structure
@@ -169,17 +171,17 @@ After installing, MediPass opens in its own window without the browser bar.
 ```
 index.html            App shell (UI)
 styles.css            Styles (responsive, dark mode)
-app.js                Front-end logic: uploads, offline queue, SMS opt-in, staff review, voice, booking
+app.js                Front-end logic: uploads, offline queue, email opt-in, staff review, voice, booking
 sw.js                 Service worker (offline caching)
 manifest.webmanifest  PWA manifest
 icons/                App icons (any + maskable + Apple)
-api/verify.js         POST: OCR.space → verdict → Twilio SMS
-api/notify.js         POST: staff decision SMS (needs staff code)
+api/verify.js         POST: OCR.space → verdict → Brevo email
+api/notify.js         POST: staff decision email (needs staff code)
 api/staff.js          POST: checks the staff code
 api/status.js         GET: which services are configured
-lib/                  Shared server code (ocr.js, rules.js, twilio.js, validate.js, http.js)
+lib/                  Shared server code (ocr.js, rules.js, email.js, validate.js, http.js)
 scripts/dev-server.js Local server that mimics Vercel
-tests/api.test.js     Automated tests (fake OCR.space/Twilio)
+tests/api.test.js     Automated tests (fake OCR.space/Brevo)
 vercel.json           Security headers + function settings
 .env.example          List of environment variables
 ```

@@ -1,6 +1,6 @@
 'use strict';
 // MediPass front end. Plain JavaScript, no build step.
-// Sections: state · rendering · API client · uploads + offline queue · clinic review · SMS · booking
+// Sections: state · rendering · API client · uploads + offline queue · clinic review · email updates · booking
 //           · heat advisory (Open-Meteo) · voice input · network/install/service worker
 
 /* ===================== STATE ===================== */
@@ -9,21 +9,21 @@ const SLOTS = ['8:00 AM', '8:30 AM', '9:00 AM', '9:30 AM', '1:00 PM', '1:30 PM']
 const STATUSES = ['Queued', 'Checking', 'Review', 'Approved', 'Rejected'];
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const PH_RE = /^(?:\+?63|0)?(9\d{9})$/;
-const normPhone = v => { const m = String(v || '').replace(/[\s\-().]/g, '').match(PH_RE); return m ? '+63' + m[1] : null; };
-const mask = p => p ? p.slice(0, 4) + '•••••' + p.slice(-4) : '';
+const EMAIL_RE = /^[^\s@<>()",;:]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
+const normEmail = v => { const e = String(v || '').trim().toLowerCase(); return e.length <= 254 && EMAIL_RE.test(e) ? e : null; };
+const mask = e => { if (!e) return ''; const [u, d] = e.split('@'); return u.slice(0, 2) + '•••@' + d; };
 
 const load = () => { try { return JSON.parse(localStorage.getItem('mp')) || {}; } catch { return {}; } };
 
 // Never trust what comes out of localStorage: whitelist statuses, cap lengths, check types.
 function clean(o) {
-  const r = { docs: {}, booking: null, admin: false, note: null, sms: null };
+  const r = { docs: {}, booking: null, admin: false, note: null, mail: null };
   try {
     for (const d of DOCS) {
       const x = o.docs && o.docs[d];
       if (!x || !STATUSES.includes(x.status)) continue;
       const doc = { name: String(x.name || '').slice(0, 100), status: x.status === 'Checking' ? 'Queued' : x.status };
-      for (const k of ['reason', 'note', 'smsLine']) if (x[k]) doc[k] = String(x[k]).slice(0, 220);
+      for (const k of ['reason', 'note', 'mailLine']) if (x[k]) doc[k] = String(x[k]).slice(0, 220);
       if (x.source === 'auto' || x.source === 'staff') doc.source = x.source;
       if (x.ocr && typeof x.ocr === 'object') doc.ocr = {
         words: Math.max(0, Math.min(99999, Number(x.ocr.words) || 0)),
@@ -36,7 +36,7 @@ function clean(o) {
     if (o.booking && typeof o.booking.date === 'string' && SLOTS.includes(o.booking.time))
       r.booking = { date: o.booking.date.slice(0, 30), label: String(o.booking.label || o.booking.date).slice(0, 40), time: o.booking.time };
     if (o.note && typeof o.note.text === 'string') r.note = { text: o.note.text.slice(0, 1000), at: Number(o.note.at) || Date.now() };
-    if (o.sms && normPhone(o.sms.phone) && o.sms.consent === true) r.sms = { phone: normPhone(o.sms.phone), consent: true };
+    if (o.mail && normEmail(o.mail.email) && o.mail.consent === true) r.mail = { email: normEmail(o.mail.email), consent: true };
     r.admin = !!o.admin;
   } catch { /* fall back to empty state */ }
   return r;
@@ -79,7 +79,7 @@ function render() {
         ${x && x.reason ? `<small class="reason">${t === 'Rejected' ? 'Resubmit: ' : ''}${esc(x.reason)}</small>` : ''}
         ${x && x.note ? `<small>${esc(x.note)}</small>` : ''}
         ${ocr}
-        ${x && x.smsLine ? `<small>${esc(x.smsLine)}</small>` : ''}</div>
+        ${x && x.mailLine ? `<small>${esc(x.mailLine)}</small>` : ''}</div>
       <span class="tag ${t}">${LABEL[t] || t}</span>
       <div class="acts"><button class="ghost" type="button" data-up="${i}" ${busy ? 'disabled' : ''}>${t === 'Rejected' ? 'Resubmit' : x ? 'Replace' : 'Upload'}</button></div></div>`;
   }).join('');
@@ -142,7 +142,7 @@ async function checkServices() {
     if (!data.ocr) warn.push('Document verification (OCR.space) is not configured on the server yet, so uploads will wait in the queue.');
     $('#svcWarn').textContent = warn.join(' ');
     $('#svcWarn').hidden = !warn.length;
-    if (!data.twilio) msg('#smsStat', 'SMS sending is not configured on the server yet. You can still save your number.', 'warn');
+    if (!data.email) msg('#mailStat', 'Email sending is not configured on the server yet. You can still save your address.', 'warn');
   } catch { /* offline or server unreachable: leave the UI as is */ }
 }
 
@@ -227,11 +227,11 @@ async function processQueue() {
       const d = item.docType;
       if (!DOCS.includes(d)) { await idb.del(d); continue; }
       S.docs[d] = { ...(S.docs[d] || {}), name: item.name, status: 'Checking', note: 'Reading your document (OCR)…' };
-      delete S.docs[d].reason; delete S.docs[d].smsLine;
+      delete S.docs[d].reason; delete S.docs[d].mailLine;
       render();
       let r;
       try {
-        r = await api('/api/verify', { body: { docType: d, mimeType: item.mimeType, content: item.content, phone: S.sms ? S.sms.phone : undefined } });
+        r = await api('/api/verify', { body: { docType: d, mimeType: item.mimeType, content: item.content, email: S.mail ? S.mail.email : undefined } });
       } catch (e) {
         // Offline / network / timeout: keep it in the queue and try again later.
         S.docs[d] = { name: item.name, status: 'Queued', note: e.kind === 'offline' ? 'Saved offline. It will be verified automatically when you are back online.' : e.message + ' It will be retried automatically.' };
@@ -264,7 +264,7 @@ function applyVerdict(d, name, data) {
   const status = { accepted: 'Approved', rejected: 'Rejected', review: 'Review' }[data.verdict];
   const doc = { name, status, source: 'auto', ocr: { words: data.words, confidence: data.confidence, matched: data.matched || [], engine: [2, 3].includes(data.engine) ? data.engine : null } };
   if (data.verdict !== 'accepted' && data.reason) doc.reason = data.reason;
-  if (data.notify && data.notify.requested) doc.smsLine = data.notify.sent ? `📱 SMS sent to ${data.notify.to}` : `📱 SMS not sent: ${data.notify.message}`;
+  if (data.notify && data.notify.requested) doc.mailLine = data.notify.sent ? `✉️ Email sent to ${data.notify.to}` : `✉️ Email not sent: ${data.notify.message}`;
   S.docs[d] = doc;
   save(); render();
   const t = { accepted: [`✅ ${d} verified and accepted.`, 'ok'], rejected: [`${d} needs to be resubmitted: ${data.reason}`, 'err'], review: [`${d} received. Clinic staff will check it.`, ''] }[data.verdict];
@@ -300,35 +300,35 @@ async function staffDecision(d, event, reason) {
   doc.status = event === 'approved' ? 'Approved' : 'Rejected';
   doc.source = 'staff';
   if (event === 'approved') delete doc.reason; else doc.reason = reason;
-  delete doc.smsLine;
+  delete doc.mailLine;
   save(); render();
-  if (!S.sms) return toast(`${d} ${event}. (Student has no SMS number saved.)`, 'ok');
+  if (!S.mail) return toast(`${d} ${event}. (Student has no email address saved.)`, 'ok');
   try {
     const { status, data } = await api('/api/notify', {
-      body: { phone: S.sms.phone, docType: d, event, reason }, headers: { 'X-Staff-Code': staffCode() }, timeout: 20000 });
-    if (status === 200 && data.sent) { doc.smsLine = `📱 SMS sent to ${data.to}`; toast(`${d} ${event}. SMS sent to ${data.to}.`, 'ok'); }
+      body: { email: S.mail.email, docType: d, event, reason }, headers: { 'X-Staff-Code': staffCode() }, timeout: 20000 });
+    if (status === 200 && data.sent) { doc.mailLine = `✉️ Email sent to ${data.to}`; toast(`${d} ${event}. Email sent to ${data.to}.`, 'ok'); }
     else {
-      doc.smsLine = `📱 SMS not sent: ${data.message || 'unknown error'}`;
-      toast(`${d} ${event}, but the SMS was not sent: ${data.message || 'unknown error'}`, 'err');
+      doc.mailLine = `✉️ Email not sent: ${data.message || 'unknown error'}`;
+      toast(`${d} ${event}, but the email was not sent: ${data.message || 'unknown error'}`, 'err');
       if (status === 401) signOutStaff();
     }
-  } catch (e) { doc.smsLine = '📱 SMS not sent: ' + e.message; toast(`${d} ${event}, but the SMS was not sent: ${e.message}`, 'err'); }
+  } catch (e) { doc.mailLine = '✉️ Email not sent: ' + e.message; toast(`${d} ${event}, but the email was not sent: ${e.message}`, 'err'); }
   save(); render();
 }
 
-/* ===================== SMS SETTINGS ===================== */
-function smsUI() {
-  if (S.sms) { $('#phone').value = S.sms.phone; $('#consent').checked = true; }
-  $('#smsOff').hidden = !S.sms;
-  if (S.sms && !$('#smsStat').textContent) msg('#smsStat', `SMS updates are on for ${mask(S.sms.phone)}.`, 'ok');
+/* ===================== EMAIL UPDATES ===================== */
+function mailUI() {
+  if (S.mail) { $('#email').value = S.mail.email; $('#consent').checked = true; }
+  $('#mailOff').hidden = !S.mail;
+  if (S.mail && !$('#mailStat').textContent) msg('#mailStat', `Email updates are on for ${mask(S.mail.email)}.`, 'ok');
 }
-function saveSms(e) {
+function saveMail(e) {
   e.preventDefault();
-  const p = normPhone($('#phone').value);
-  if (!p) return msg('#smsStat', 'Enter a valid PH mobile number, e.g. 0917 123 4567.', 'err');
-  if (!$('#consent').checked) return msg('#smsStat', 'Tick the box to agree to receive SMS, or use Turn off.', 'err');
-  S.sms = { phone: p, consent: true }; save(); smsUI();
-  msg('#smsStat', `Saved. SMS updates are on for ${mask(p)}.${services && !services.twilio ? ' (SMS is not configured on the server yet.)' : ''}`, 'ok');
+  const m = normEmail($('#email').value);
+  if (!m) return msg('#mailStat', 'Enter a valid email address, e.g. juan.delacruz@gmail.com.', 'err');
+  if (!$('#consent').checked) return msg('#mailStat', 'Tick the box to agree to receive emails, or use Turn off.', 'err');
+  S.mail = { email: m, consent: true }; save(); mailUI();
+  msg('#mailStat', `Saved. Email updates are on for ${mask(m)}. Check your spam folder if they don't arrive.${services && !services.email ? ' (Email is not configured on the server yet.)' : ''}`, 'ok');
 }
 
 /* ===================== CLICKS ===================== */
@@ -362,12 +362,12 @@ document.addEventListener('click', e => {
   if (t.id === 'refresh') loadAdvisory();
   if (t.id === 'retry') processQueue();
   if (t.id === 'mic') toggleVoice();
-  if (t.id === 'smsOff') { S.sms = null; save(); $('#phone').value = ''; $('#consent').checked = false; smsUI(); msg('#smsStat', 'SMS updates turned off and your number was removed from this device.', 'info'); }
-  if (t.id === 'wipe' && confirm('Delete all MediPass data stored on this device (documents, waiting uploads, booking, notes, phone number)?')) {
+  if (t.id === 'mailOff') { S.mail = null; save(); $('#email').value = ''; $('#consent').checked = false; mailUI(); msg('#mailStat', 'Email updates turned off and your address was removed from this device.', 'info'); }
+  if (t.id === 'wipe' && confirm('Delete all MediPass data stored on this device (documents, waiting uploads, booking, notes, email address)?')) {
     try { localStorage.removeItem('mp'); localStorage.removeItem('mpAdv'); sessionStorage.removeItem('mpStaff'); } catch { /* ignore */ }
     idb.clear().catch(() => {});
-    S = clean({}); $('#note').value = ''; $('#phone').value = ''; $('#consent').checked = false;
-    say('', ''); msg('#smsStat', '', ''); showNote(); render(); roleUI(); smsUI(); loadAdvisory();
+    S = clean({}); $('#note').value = ''; $('#email').value = ''; $('#consent').checked = false;
+    say('', ''); msg('#mailStat', '', ''); showNote(); render(); roleUI(); mailUI(); loadAdvisory();
     toast('All MediPass data on this device was deleted.', 'ok');
   }
   if (t.id === 'saveNote') {
@@ -383,7 +383,7 @@ $('#file').addEventListener('change', e => {
   const f = e.target.files[0]; const i = Number(e.target.dataset.i); e.target.value = '';
   if (f && DOCS[i]) onFile(f, DOCS[i]);
 });
-$('#smsForm').addEventListener('submit', saveSms);
+$('#mailForm').addEventListener('submit', saveMail);
 $('#staffForm').addEventListener('submit', staffSignIn);
 $('#rejForm').addEventListener('submit', e => {
   e.preventDefault();
@@ -497,7 +497,7 @@ if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !standalone() && !later()) 
 
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => toast('Offline mode could not be enabled in this browser.', 'err')));
 
-net(); render(); roleUI(); showNote(); smsUI();
+net(); render(); roleUI(); showNote(); mailUI();
 if (!SR) say('ℹ️ Voice input is not available in this browser. You can type your note instead.', 'warn');
 loadAdvisory();
 if (navigator.onLine) { checkServices(); processQueue(); }

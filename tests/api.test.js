@@ -1,5 +1,5 @@
 // Automated tests for the serverless API. Run with: npm test
-// OCR.space and Twilio are replaced by a fake local server, so no real keys or SMS are needed.
+// OCR.space and Brevo are replaced by a fake local server, so no real keys or emails are needed.
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -9,11 +9,11 @@ import notify from '../api/notify.js';
 import staff from '../api/staff.js';
 import status from '../api/status.js';
 import { evaluate } from '../lib/rules.js';
-import { normalizePhone, checkFile } from '../lib/validate.js';
-import { buildMessage } from '../lib/twilio.js';
+import { normalizeEmail, maskEmail, checkFile } from '../lib/validate.js';
+import { buildMessage } from '../lib/email.js';
 import { _resetRateLimits } from '../lib/http.js';
 
-// ---------- fake upstream (OCR.space + Twilio) ----------
+// ---------- fake upstream (OCR.space + Brevo) ----------
 let upstream, calls = [], mode = {};
 const GOOD_TEXT = 'REPUBLIC OF THE PHILIPPINES MEDICAL CERTIFICATE This is to certify that the patient named below was examined by the undersigned physician and is fit to attend classes. Diagnosis: none. Physician signature over printed name, PRC license number 0123456, M.D.';
 
@@ -33,9 +33,10 @@ before(async () => {
         const text = engine === '3' && mode.e3 !== undefined && mode.e3 !== 'error' ? mode.e3 : (engine === '2' && mode.e2 !== undefined ? mode.e2 : (mode.text ?? GOOD_TEXT));
         return json(200, { OCRExitCode: 1, IsErroredOnProcessing: false, ParsedResults: [{ ParsedText: text, FileParseExitCode: 1 }] });
       }
-      if (req.url.includes('/Messages.json')) {
-        if (mode.twilio === 'unverified') return json(400, { code: 21608, message: 'unverified', status: 400 });
-        return json(201, { sid: 'SMfake', status: 'queued' });
+      if (req.url === '/v3/smtp/email') {
+        if (mode.mail === 'sender') return json(400, { code: 'invalid_parameter', message: 'sender is invalid / inactive' });
+        if (mode.mail === 'auth') return json(401, { code: 'unauthorized', message: 'Key not found' });
+        return json(201, { messageId: '<fake@smtp-relay.mailin.fr>' });
       }
       json(404, {});
     });
@@ -43,8 +44,8 @@ before(async () => {
   await new Promise(r => upstream.listen(0, r));
   const base = 'http://127.0.0.1:' + upstream.address().port;
   Object.assign(process.env, {
-    OCR_SPACE_BASE_URL: base, TWILIO_BASE_URL: base,
-    TWILIO_ACCOUNT_SID: 'ACtest', TWILIO_AUTH_TOKEN: 'secret-token', TWILIO_FROM_NUMBER: '+15005550006',
+    OCR_SPACE_BASE_URL: base, BREVO_BASE_URL: base,
+    BREVO_API_KEY: 'xkeysib-secret', MAIL_FROM: 'medipass.demo@gmail.com',
     STAFF_CODE: 'clinic-2026',
   });
 });
@@ -69,12 +70,13 @@ function call(handler, { method = 'POST', body, headers = {} } = {}) {
 }
 
 // ---------- unit tests ----------
-test('phone numbers are normalised to +63 format', () => {
-  assert.equal(normalizePhone('0917 123 4567'), '+639171234567');
-  assert.equal(normalizePhone('+63-917-123-4567'), '+639171234567');
-  assert.equal(normalizePhone('9171234567'), '+639171234567');
-  assert.equal(normalizePhone('12345'), null);
-  assert.equal(normalizePhone('+1 415 555 0100'), null);
+test('email addresses are checked and masked', () => {
+  assert.equal(normalizeEmail('  Juan.DelaCruz@Gmail.com '), 'juan.delacruz@gmail.com');
+  assert.equal(normalizeEmail('juan@lpu.edu.ph'), 'juan@lpu.edu.ph');
+  assert.equal(normalizeEmail('juan@gmail'), null);
+  assert.equal(normalizeEmail('a b@gmail.com'), null);
+  assert.equal(normalizeEmail('<x>@gmail.com'), null);
+  assert.equal(maskEmail('juan.delacruz@gmail.com'), 'ju•••@gmail.com');
 });
 
 test('file check rejects fake types and accepts real signatures', () => {
@@ -96,18 +98,21 @@ test('verdict rules: accepted / rejected / review', () => {
   assert.equal(evaluate('Medical certificate', GOOD_TEXT, 0.7).verdict, 'review');
 });
 
-test('SMS templates only exist for known events', () => {
-  assert.match(buildMessage('accepted', 'Chest X-ray'), /chest x-ray was verified/);
+test('email templates only exist for known events, and escape the reason', () => {
+  const m = buildMessage('accepted', 'Chest X-ray');
+  assert.match(m.subject, /chest x-ray was accepted/);
+  assert.match(m.text, /verified and accepted/);
   assert.equal(buildMessage('free-text', 'Chest X-ray'), null);
+  assert.match(buildMessage('rejected', 'Chest X-ray', '<b>blurry</b>').html, /&lt;b&gt;blurry&lt;\/b&gt;/);
 });
 
 // ---------- endpoint tests ----------
-test('verify: accepted image, OCR.space key sent in apikey header, SMS sent', async () => {
-  const r = await call(verify, { body: { docType: 'Medical certificate', mimeType: 'image/jpeg', content: JPEG, phone: '09171234567' } });
+test('verify: accepted image, OCR.space key sent in apikey header, email sent', async () => {
+  const r = await call(verify, { body: { docType: 'Medical certificate', mimeType: 'image/jpeg', content: JPEG, email: 'juan.delacruz@gmail.com' } });
   assert.equal(r.status, 200);
   assert.equal(r.data.verdict, 'accepted');
   assert.equal(r.data.notify.sent, true);
-  assert.equal(r.data.notify.to, '+639•••••4567');
+  assert.equal(r.data.notify.to, 'ju•••@gmail.com');
   assert.equal(r.headers['cache-control'], 'no-store');
   const v = calls.find(c => c.url === '/parse/image');
   assert.equal(v.headers.apikey, 'K8fakekey');
@@ -117,9 +122,12 @@ test('verify: accepted image, OCR.space key sent in apikey header, SMS sent', as
   assert.equal(form.get('OCREngine'), '3', 'Engine 3 is tried first');
   assert.equal(calls.filter(c => c.url === '/parse/image').length, 1, 'no fallback needed for a clear document');
   assert.equal(r.data.engine, 3);
-  const t = calls.find(c => c.url.includes('/Messages.json'));
-  assert.equal(t.headers.authorization, 'Basic ' + Buffer.from('ACtest:secret-token').toString('base64'));
-  assert.match(decodeURIComponent(t.body).replace(/\+/g, ' '), /medical certificate was verified/);
+  const t = calls.find(c => c.url === '/v3/smtp/email');
+  assert.equal(t.headers['api-key'], 'xkeysib-secret');
+  const mail = JSON.parse(t.body);
+  assert.deepEqual(mail.to, [{ email: 'juan.delacruz@gmail.com' }]);
+  assert.equal(mail.sender.email, 'medipass.demo@gmail.com');
+  assert.match(mail.subject, /medical certificate was accepted/);
   assert.equal(JSON.stringify(r.data).includes('PRC license'), false, 'OCR text must not be returned');
 });
 
@@ -167,20 +175,20 @@ test('verify: OCR.space quota and file-size errors are explained', async () => {
   assert.equal(r.status, 413); assert.equal(r.data.error, 'OCR_TOO_LARGE');
 });
 
-test('verify: blurry upload is rejected and SMS asks for resubmission', async () => {
+test('verify: blurry upload is rejected and the email asks for resubmission', async () => {
   mode.text = 'xx yy';
-  const r = await call(verify, { body: { docType: 'Vaccination card', mimeType: 'image/jpeg', content: JPEG, phone: '09171234567' } });
+  const r = await call(verify, { body: { docType: 'Vaccination card', mimeType: 'image/jpeg', content: JPEG, email: 'juan.delacruz@gmail.com' } });
   assert.equal(r.data.verdict, 'rejected');
-  assert.match(decodeURIComponent(calls.find(c => c.url.includes('Messages')).body).replace(/\+/g, ' '), /Please resubmit your vaccination card/);
+  assert.match(JSON.parse(calls.find(c => c.url === '/v3/smtp/email').body).subject, /Please resubmit your vaccination card/);
 });
 
-test('verify: Twilio failure does not hide the OCR result', async () => {
-  mode.twilio = 'unverified';
-  const r = await call(verify, { body: { docType: 'Medical certificate', mimeType: 'image/jpeg', content: JPEG, phone: '09171234567' } });
+test('verify: email failure does not hide the OCR result', async () => {
+  mode.mail = 'sender';
+  const r = await call(verify, { body: { docType: 'Medical certificate', mimeType: 'image/jpeg', content: JPEG, email: 'juan.delacruz@gmail.com' } });
   assert.equal(r.status, 200);
   assert.equal(r.data.verdict, 'accepted');
   assert.equal(r.data.notify.sent, false);
-  assert.match(r.data.notify.message, /not verified on the Twilio trial/);
+  assert.match(r.data.notify.message, /sender address is not verified in Brevo/);
 });
 
 test('verify: bad credentials give a clear 502', async () => {
@@ -200,9 +208,9 @@ test('verify: not configured gives 503', async () => {
 test('verify: input validation', async () => {
   assert.equal((await call(verify, { method: 'GET' })).status, 405);
   assert.equal((await call(verify, { body: { docType: 'Passport', mimeType: 'image/jpeg', content: JPEG } })).data.error, 'BAD_DOC');
-  assert.equal((await call(verify, { body: { docType: 'Chest X-ray', mimeType: 'image/jpeg', content: JPEG, phone: '123' } })).data.error, 'BAD_PHONE');
+  assert.equal((await call(verify, { body: { docType: 'Chest X-ray', mimeType: 'image/jpeg', content: JPEG, email: 'not-an-email' } })).data.error, 'BAD_EMAIL');
   assert.equal((await call(verify, { body: { docType: 'Chest X-ray', mimeType: 'image/jpeg', content: JPEG }, headers: { origin: 'https://evil.example' } })).status, 403);
-  assert.equal(calls.length, 0, 'nothing should reach OCR.space or Twilio');
+  assert.equal(calls.length, 0, 'nothing should reach OCR.space or Brevo');
 });
 
 test('verify: rate limit kicks in', async () => {
@@ -217,17 +225,19 @@ test('staff: wrong code 401, right code 200', async () => {
 });
 
 test('notify: requires staff code and only sends templates', async () => {
-  assert.equal((await call(notify, { body: { phone: '09171234567', docType: 'Chest X-ray', event: 'approved' } })).status, 401);
+  assert.equal((await call(notify, { body: { email: 'juan.delacruz@gmail.com', docType: 'Chest X-ray', event: 'approved' } })).status, 401);
   const h = { 'x-staff-code': 'clinic-2026' };
-  assert.equal((await call(notify, { body: { phone: '09171234567', docType: 'Chest X-ray', event: 'hello' }, headers: h })).data.error, 'BAD_EVENT');
-  const ok = await call(notify, { body: { phone: '09171234567', docType: 'Chest X-ray', event: 'rejected', reason: 'Wrong\u0000 file\n\nplease' }, headers: h });
+  assert.equal((await call(notify, { body: { email: 'juan.delacruz@gmail.com', docType: 'Chest X-ray', event: 'hello' }, headers: h })).data.error, 'BAD_EVENT');
+  const ok = await call(notify, { body: { email: 'juan.delacruz@gmail.com', docType: 'Chest X-ray', event: 'rejected', reason: 'Wrong\u0000 file\n\nplease' }, headers: h });
   assert.equal(ok.status, 200);
-  const sms = decodeURIComponent(calls.at(-1).body).replace(/\+/g, ' ');
-  assert.match(sms, /Reason: Wrong file please/);
+  assert.match(JSON.parse(calls.at(-1).body).textContent, /Reason: Wrong file please/);
+  mode.mail = 'auth';
+  const bad = await call(notify, { body: { email: 'juan.delacruz@gmail.com', docType: 'Chest X-ray', event: 'approved' }, headers: h });
+  assert.equal(bad.status, 502); assert.equal(bad.data.error, 'EMAIL_AUTH');
 });
 
 test('status: reports configuration without leaking secrets', async () => {
   const r = await call(status, { method: 'GET' });
-  assert.deepEqual(r.data, { ocr: true, twilio: true, staff: true });
+  assert.deepEqual(r.data, { ocr: true, email: true, staff: true });
   assert.equal(JSON.stringify(r.data).includes('secret'), false);
 });

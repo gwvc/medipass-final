@@ -1,15 +1,15 @@
 // POST /api/notify  (clinic staff only)
 // Header: X-Staff-Code: <code>
-// Body:   { phone, docType, event: "approved" | "rejected", reason? }
-// Sends the SMS for a decision made by clinic staff in the Review screen.
+// Body:   { email, docType, event: "approved" | "rejected", reason? }
+// Sends the email for a decision made by clinic staff in the Review screen.
 import { send, fail, originAllowed, rateLimited, readJson, safeEqual } from '../lib/http.js';
-import { DOC_TYPES, normalizePhone, maskPhone, cleanText } from '../lib/validate.js';
-import { sendSms, buildMessage, TwilioError } from '../lib/twilio.js';
+import { DOC_TYPES, normalizeEmail, maskEmail, cleanText } from '../lib/validate.js';
+import { sendEmail, buildMessage, EmailError } from '../lib/email.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return fail(res, 405, 'METHOD', 'Use POST.');
   if (!originAllowed(req)) return fail(res, 403, 'ORIGIN', 'Requests are only accepted from the MediPass app.');
-  if (rateLimited(req, 'notify', 30, 10 * 60_000)) return fail(res, 429, 'RATE_LIMIT', 'Too many messages. Please wait a few minutes.');
+  if (rateLimited(req, 'notify', 30, 10 * 60_000)) return fail(res, 429, 'RATE_LIMIT', 'Too many emails. Please wait a few minutes.');
 
   const code = process.env.STAFF_CODE;
   if (!code) return fail(res, 503, 'STAFF_NOT_CONFIGURED', 'Staff access is not set up on the server.');
@@ -17,18 +17,18 @@ export default async function handler(req, res) {
 
   let body;
   try { body = await readJson(req, 10_000); } catch { return fail(res, 400, 'BAD_JSON', 'Invalid request.'); }
-  const { phone, docType, event, reason } = body || {};
+  const { email, docType, event, reason } = body || {};
   if (!DOC_TYPES.includes(docType)) return fail(res, 400, 'BAD_DOC', 'Unknown document type.');
   if (!['approved', 'rejected'].includes(event)) return fail(res, 400, 'BAD_EVENT', 'Unknown notification type.');
-  const to = normalizePhone(phone);
-  if (!to) return fail(res, 400, 'BAD_PHONE', 'The student\'s phone number is not a valid PH mobile number.');
+  const to = normalizeEmail(email);
+  if (!to) return fail(res, 400, 'BAD_EMAIL', 'The student\'s email address is not valid.');
 
   try {
-    const r = await sendSms(to, buildMessage(event, docType, cleanText(reason, 120)));
-    return send(res, 200, { sent: true, to: maskPhone(to), status: r.status });
+    await sendEmail(to, buildMessage(event, docType, cleanText(reason, 120)));
+    return send(res, 200, { sent: true, to: maskEmail(to) });
   } catch (e) {
-    console.error('notify: sms error', e.code, e.twilioCode || '');
+    console.error('notify: email error', e.code);
     const status = e.code === 'NOT_CONFIGURED' ? 503 : 502;
-    return fail(res, status, 'SMS_' + (e instanceof TwilioError ? e.code : 'SERVER'), e.message);
+    return fail(res, status, 'EMAIL_' + (e instanceof EmailError ? e.code : 'SERVER'), e.message);
   }
 }

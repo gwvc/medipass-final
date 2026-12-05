@@ -1,14 +1,14 @@
 // POST /api/verify
-// Body: { docType, mimeType, content (base64), phone? }
+// Body: { docType, mimeType, content (base64), email? }
 // 1) OCR.space reads the document (OCR).
 // 2) The rules in lib/rules.js decide: accepted / rejected / review.
-// 3) If the student opted in with a phone number, Twilio sends the matching SMS.
+// 3) If the student opted in with an email address, Brevo sends the matching email.
 // The file and its text are NOT stored anywhere by MediPass; only the verdict is returned.
 import { send, fail, originAllowed, rateLimited, readJson } from '../lib/http.js';
-import { DOC_TYPES, checkFile, normalizePhone, maskPhone } from '../lib/validate.js';
+import { DOC_TYPES, checkFile, normalizeEmail, maskEmail } from '../lib/validate.js';
 import { ocr, OcrError } from '../lib/ocr.js';
 import { evaluate } from '../lib/rules.js';
-import { sendSms, buildMessage, TwilioError } from '../lib/twilio.js';
+import { sendEmail, buildMessage, EmailError } from '../lib/email.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return fail(res, 405, 'METHOD', 'Use POST.');
@@ -19,15 +19,15 @@ export default async function handler(req, res) {
   try { body = await readJson(req, 2_000_000); }
   catch (e) { return fail(res, e.code === 'TOO_LARGE' ? 413 : 400, e.code === 'TOO_LARGE' ? 'TOO_LARGE' : 'BAD_JSON', e.code === 'TOO_LARGE' ? 'File is too large. The limit is 1 MB.' : 'Invalid request.'); }
 
-  const { docType, mimeType, content, phone } = body || {};
+  const { docType, mimeType, content, email } = body || {};
   if (!DOC_TYPES.includes(docType)) return fail(res, 400, 'BAD_DOC', 'Unknown document type.');
   const file = checkFile(mimeType, content);
   if (!file.ok) return fail(res, 400, file.error, file.message);
 
   let to = null;
-  if (phone) {
-    to = normalizePhone(phone);
-    if (!to) return fail(res, 400, 'BAD_PHONE', 'Enter a valid PH mobile number, e.g. 0917 123 4567.');
+  if (email) {
+    to = normalizeEmail(email);
+    if (!to) return fail(res, 400, 'BAD_EMAIL', 'Enter a valid email address.');
   }
 
   // --- API 1: OCR.space ---
@@ -45,16 +45,15 @@ export default async function handler(req, res) {
     return fail(res, 500, 'SERVER', 'Something went wrong while checking the document.');
   }
 
-  // --- API 2: Twilio (only if the student opted in) ---
+  // --- API 2: Brevo email (only if the student opted in) ---
   let notify = { requested: Boolean(to), sent: false };
   if (to) {
     try {
-      const msg = buildMessage(result.verdict, docType, result.short);
-      const r = await sendSms(to, msg);
-      notify = { requested: true, sent: true, to: maskPhone(to), status: r.status };
+      await sendEmail(to, buildMessage(result.verdict, docType, result.short));
+      notify = { requested: true, sent: true, to: maskEmail(to) };
     } catch (e) {
-      console.error('verify: sms error', e.code, e.twilioCode || '');
-      notify = { requested: true, sent: false, to: maskPhone(to), error: e instanceof TwilioError ? e.code : 'SERVER', message: e.message };
+      console.error('verify: email error', e.code);
+      notify = { requested: true, sent: false, to: maskEmail(to), error: e instanceof EmailError ? e.code : 'SERVER', message: e.message };
     }
   }
 
