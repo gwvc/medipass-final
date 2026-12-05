@@ -720,7 +720,8 @@ async function hashPw(pw, saltB64, iter) {
 const newSalt = () => b64(crypto.getRandomValues(new Uint8Array(16)));
 const sameStr = (x, y) => { if (x.length !== y.length) return false; let d = 0; for (let i = 0; i < x.length; i++) d |= x.charCodeAt(i) ^ y.charCodeAt(i); return d === 0; };
 function pwScore(pw) { let n = 0; if (pw.length >= 8) n++; if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) n++; if (/\d/.test(pw) && /[a-z]/i.test(pw)) n++; if (/[^a-z0-9]/i.test(pw) || pw.length >= 12) n++; return n; }
-const pwOk = pw => pw.length >= 8 && /\d/.test(pw) && /[a-z]/i.test(pw);
+// Same rule as Auth0's default password policy: 8+ characters with lowercase, uppercase and a number.
+const pwOk = pw => pw.length >= 8 && /\d/.test(pw) && /[a-z]/.test(pw) && /[A-Z]/.test(pw);
 
 /* --- screens --- */
 const brand = (sub, ic = 'shield') => `<div class="as-brand"><span class="as-mark">${icon(ic)}</span><span><b>MediPass</b><small>${sub}</small></span></div>`;
@@ -766,6 +767,7 @@ function showAuth(mode = 'login') {
   $('#authSide').innerHTML = SIDE[mode === 'staff' ? 'staff' : mode === 'register' ? (CLOUD ? 'registerCloud' : 'register') : 'student'];
   $('#authSide').classList.toggle('dark', mode === 'staff');
   document.querySelector('meta[name=theme-color]').setAttribute('content', mode === 'staff' ? '#1c1d2e' : '#8b0000');
+  if (mode === 'register') regModeUI();
   if (mode === 'register' && !CLOUD) { $('#regWarn').hidden = !A; if (A) $('#regWarn').innerHTML = `${icon('alert')}<span>This device already has an account (${esc(A.no)}). Creating a new account replaces it and deletes its saved data on this device.</span>`; }
   if (mode === 'login' && A) $('#lNo').value = A.no;
   if (mode === 'staff' && SP.staffId) $('#sId').value = SP.staffId;
@@ -773,7 +775,7 @@ function showAuth(mode = 'login') {
   window.scrollTo(0, 0);
 }
 function enterApp() {
-  document.body.classList.remove('signed-out'); $('#splash').hidden = true;
+  document.body.classList.remove('signed-out'); $('#splash').hidden = true; SETUP = false;
   if (CLOUD && !S.admin) cloudAccountText();
   $('#auth').hidden = true; $('#shell').hidden = false; $('#bNav').hidden = false;
   if (!S.mail && A && A.email && !$('#email').value) $('#email').value = A.email;
@@ -792,12 +794,15 @@ async function register(e) {
     : !NO_RE.test(no) ? 'Enter your student number as shown on your school ID, e.g. 2020-0-00000.'
     : !email ? 'Enter a valid email address.'
     : !phone ? 'Enter a valid PH mobile number, e.g. 0917 123 4567.'
-    : CLOUD ? (!$('#rAgree').checked ? 'Please agree to the terms and privacy notice to continue.' : '')
-    : !pwOk(pw) ? 'Use a password with at least 8 characters, including a letter and a number.'
+    : CLOUD && (SETUP || !PWLOGIN) ? (!$('#rAgree').checked ? 'Please agree to the terms and privacy notice to continue.' : '')
+    : !pwOk(pw) ? 'Use a password with at least 8 characters, including uppercase, lowercase and a number.'
     : pw !== v('rPw2') ? 'The two passwords do not match.'
     : !$('#rAgree').checked ? 'Please agree to the terms and privacy notice to continue.' : '';
   if (err) return msg('#regMsg', err, 'err');
-  if (CLOUD) return cloudRegister({ first, last, no, campus: txt(v('rCampus'), 40) || 'LPU Cavite', course: txt(v('rCourse'), 60), year: txt(v('rYear'), 30), email, phone });
+  if (CLOUD) {
+    const profile = { first, last, no, campus: txt(v('rCampus'), 40) || 'LPU Cavite', course: txt(v('rCourse'), 60), year: txt(v('rYear'), 30), email, phone };
+    return SETUP || !PWLOGIN ? cloudRegister(profile) : cloudSignup(profile, pw);
+  }
   if (A && A.no !== no && !confirm(`Replace the account ${A.no} on this device? Its saved data will be deleted.`)) return;
   if (A && A.no !== no) wipeLocal();
   const salt = newSalt(), iter = 150000;
@@ -911,7 +916,7 @@ async function changePw(e) {
   e.preventDefault();
   const old = $('#pwOld').value, nw = $('#pwNew').value;
   if (!sameStr(await hashPw(old, A.salt, A.iter), A.hash)) return msg('#pwMsg', 'Your current password is incorrect.', 'err');
-  if (!pwOk(nw)) return msg('#pwMsg', 'Use at least 8 characters, including a letter and a number.', 'err');
+  if (!pwOk(nw)) return msg('#pwMsg', 'Use at least 8 characters, including uppercase, lowercase and a number.', 'err');
   if (nw !== $('#pwNew2').value) return msg('#pwMsg', 'The new passwords do not match.', 'err');
   A.salt = newSalt(); A.iter = 150000; A.hash = await hashPw(nw, A.salt, A.iter); saveAcct();
   $('#pwForm').reset(); msg('#pwMsg', 'Password changed.', 'ok');
@@ -969,7 +974,8 @@ document.addEventListener('click', e => {
   if (t.id === 'a0Login') return cloudLogin('login');
   if (t.id === 'a0Google') return cloudLogin('google');
   if (t.id === 'a0Reset') return cloudResetPassword();
-  if (CLOUD && t.dataset.auth === 'register' && !$('#aLogin').hidden) return cloudLogin('signup');
+  if (CLOUD && !PWLOGIN && t.dataset.auth === 'register' && !$('#aLogin').hidden) return cloudLogin('signup');
+  if (t.id === 'cForgot') return cloudForgot();
   if (t.dataset.slotT) { const x = S.slots.timesOff, v = t.dataset.slotT; S.slots.timesOff = x.includes(v) ? x.filter(y => y !== v) : [...x, v]; save(); render(); }
   if (t.dataset.slotD) { const x = S.slots.datesOff, v = t.dataset.slotD; S.slots.datesOff = x.includes(v) ? x.filter(y => y !== v) : [...x, v]; save(); render(); }
   if (t.id === 'staffCancelAppt' && confirm('Cancel this appointment? The student will be notified in the app.')) {
@@ -1028,6 +1034,7 @@ const drop = $('#drop');
 drop.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) onFile(f, selDoc); });
 $('#mailForm').addEventListener('submit', saveMail);
 $('#loginForm').addEventListener('submit', login);
+$('#cloudPwForm').addEventListener('submit', cloudPwLogin);
 $('#regForm').addEventListener('submit', register);
 $('#staffLoginForm').addEventListener('submit', staffLogin);
 $('#profEdit').addEventListener('submit', saveProfile);
@@ -1036,7 +1043,7 @@ $('#sprofForm').addEventListener('submit', saveStaffProf);
 $('#rPw').addEventListener('input', e => {
   const n = pwScore(e.target.value);
   $('#meter').dataset.n = e.target.value ? n : 0;
-  $('#meterTxt').textContent = !e.target.value ? 'At least 8 characters with a letter and a number' : !pwOk(e.target.value) ? 'Too weak: use 8+ characters with a letter and a number' : ['Weak', 'Weak', 'Fair', 'Good', 'Strong password'][n];
+  $('#meterTxt').textContent = !e.target.value ? 'At least 8 characters with uppercase, lowercase and a number' : !pwOk(e.target.value) ? 'Too weak: use 8+ characters with uppercase, lowercase and a number' : ['Weak', 'Weak', 'Fair', 'Good', 'Strong password'][n];
 });
 $('#clinicForm').addEventListener('submit', e => {
   e.preventDefault();

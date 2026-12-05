@@ -19,7 +19,7 @@ MediPass is an installable, offline-capable web app (PWA) that lets students sub
 
 | Feature | What it does |
 |---|---|
-| Cloud accounts | When Auth0 and the database are configured, **Sign in to MediPass** / **Continue with Google** open Auth0's secure sign-in page. New students then fill in a short profile (one account per student number). Documents, results, booking, health note, email opt-in and notifications are saved in Postgres, so the same account works on a phone and a laptop. A copy is cached on the device so the app still opens offline; uploads made offline sync after reconnecting. Staff see **all** students (All students → Review, a student picker in Document review), and closed slots / clinic location are shared clinic-wide. |
+| Cloud accounts | When Auth0 and the database are configured, students sign in with **email + password on MediPass's own form** (or **Continue with Google**). **Register here** shows the full registration form (profile + password) and creates the Auth0 account and the MediPass profile in one step. If the optional "MediPass Server" Auth0 app isn't configured, the form is replaced by a button that opens Auth0's sign-in page. New students then fill in a short profile (one account per student number). Documents, results, booking, health note, email opt-in and notifications are saved in Postgres, so the same account works on a phone and a laptop. A copy is cached on the device so the app still opens offline; uploads made offline sync after reconnecting. Staff see **all** students (All students → Review, a student picker in Document review), and closed slots / clinic location are shared clinic-wide. |
 | Sign in / register (on-device mode) | Used when cloud accounts aren't configured. Separate **Student login** and **Clinic staff** sign-in screens. Students register with their name, student number (a 4-digit year plus dash-separated groups, e.g. `2020-0-00000` or `2024-00123-CV-0`), campus, course, year level, email, contact number and a password (strength meter, terms consent). Passwords are hashed with PBKDF2-SHA256 (150,000 rounds, random salt); 5 wrong tries locks sign-in for 30 seconds. Logout is in the sidebar, the mobile header and the More menu. |
 | Document upload + OCR check | Student uploads 5 required documents (JPG, PNG or PDF), and can **remove** an attached file with the trash button (asks to confirm first). Photos are compressed in the browser to fit the 1 MB limit, then the server sends them to OCR.space. Clear documents are auto-accepted; blank or clearly wrong ones are sent back with a reason; borderline and mostly handwritten ones go to clinic staff. Photo tips are shown on the upload screen. |
 | Email updates | Student opts in with an email address. Brevo sends an email after each automatic check and after each staff decision. |
@@ -84,6 +84,7 @@ The API keys never reach the browser. The front end only talks to our own `/api/
 - **Access method (our API):** every cloud request sends `Authorization: Bearer <token>`. `lib/auth.js` verifies the signature against Auth0's public keys (`https://<AUTH0_DOMAIN>/.well-known/jwks.json`), plus issuer, audience and expiry. No Auth0 secret is stored anywhere; the Domain, Client ID and Audience are public values.
 - **Neon Postgres** (added through Vercel → Storage, which sets `DATABASE_URL`). `lib/db.js` connects over TLS and creates the tables on first use: `students` (Auth0 user id, unique student number, profile, state) and `settings` (closed slots, clinic location).
 - **Server owns the important data:** document statuses come only from `/api/verify` (OCR) and `/api/review` (staff); bookings are checked on the server (all 5 approved, weekday in the next 2 weeks, not closed). A student can't approve their own documents by editing the browser.
+- **Email + password on our own form** (`api/auth.js`): the form sends the email and password over HTTPS to `/api/auth`, which passes them to Auth0's token endpoint (password-realm grant, connection `Username-Password-Authentication`) using a second Auth0 app ("MediPass Server", Regular Web App) whose **client secret lives only in Vercel**. The password is never stored or logged by MediPass. Sign-up checks the profile and student number first, then calls Auth0 `/dbconnections/signup`, then saves the profile. Refresh tokens are exchanged through the server; logout revokes them. Google sign-in still uses Auth0's redirect (PKCE).
 - **Free plans:** Auth0 free (up to 25,000 monthly users, no card); Neon free (0.5 GB, no card).
 
 ### How they work together
@@ -131,7 +132,9 @@ Without these, MediPass uses on-device accounts. With them, accounts work from a
 3. In its **Settings**, copy **Domain** and **Client ID**. Put `https://medipass-final.vercel.app, http://localhost:3000` in **Allowed Callback URLs**, **Allowed Logout URLs** and **Allowed Web Origins**. Turn **Refresh Token Rotation** on. Save.
 4. **Applications → APIs → Create API** → name `MediPass API`, identifier `https://medipass-final.vercel.app/api`, RS256. In its settings turn on **Allow Offline Access**.
 5. In the MediPass application's **Connections** tab, enable **Username-Password-Authentication** and **google-oauth2**.
-6. (Optional) **Branding → Universal Login**: primary color `#8B0000`.
+6. In the API's **Settings → Application Access Policy**, set **User-delegated Access** to **All apps allowed** (newer tenants block apps by default: "Client … is not authorized to access resource server").
+7. For email + password on MediPass's own form: **Applications → Create Application** → `MediPass Server` → **Regular Web Applications**. Copy its **Client ID** and **Client Secret**. Under **Settings → Advanced Settings → Grant Types**, tick **Password** and save. In its **Connections** tab, enable **Username-Password-Authentication**. (Optional: turn on **Trust Token Endpoint IP Header** so Auth0's brute-force protection sees each student's IP.)
+8. (Optional) **Branding → Universal Login**: primary color `#8B0000`.
 
 **Neon Postgres**: Vercel project → **Storage → Create Database → Neon → Free**, region Singapore, connect to all environments. This adds `DATABASE_URL` automatically.
 
@@ -142,6 +145,8 @@ Without these, MediPass uses on-device accounts. With them, accounts work from a
 | `AUTH0_DOMAIN` | e.g. `dev-abc123.us.auth0.com` (no `https://`) |
 | `AUTH0_CLIENT_ID` | from step 3 |
 | `AUTH0_AUDIENCE` | `https://medipass-final.vercel.app/api` |
+| `AUTH0_SERVER_CLIENT_ID` | MediPass Server app's Client ID (step 7) |
+| `AUTH0_SERVER_CLIENT_SECRET` | MediPass Server app's Client Secret (step 7), type **Secret** |
 | `DATABASE_URL` | added by the Neon integration |
 
 `/api/status` then shows `"cloud":true`.
@@ -207,7 +212,7 @@ After installing, MediPass opens in its own window without the browser bar.
 - Student passwords are never stored as plain text: PBKDF2-SHA256 (Web Crypto, 150,000 iterations, 16-byte random salt), compared without early exit; 5 failed sign-ins → 30-second lockout.
 - Staff session lives in `sessionStorage` (cleared when the tab closes); the staff code itself is only checked on the server.
 - "Delete my account and data" clears the account, localStorage, the IndexedDB upload queue and the staff session.
-- **Cloud accounts:** passwords are handled by Auth0 (MediPass never sees them); every cloud request carries an Auth0 access token that the server verifies (RS256 signature via JWKS, issuer, audience, expiry). Students can only read/change their own record; document statuses, clearance and notifications are written only by the server; bookings are validated on the server; one account per student number (unique index); the database connection uses TLS. Staff endpoints still need the staff code. Students see only their own data; staff lists leave out students' notifications. "Delete my account and data" deletes the student's database record.
+- **Cloud accounts:** passwords are kept by Auth0 (hashed). With MediPass's own form the password passes through `/api/auth` over HTTPS straight to Auth0 and is never stored or logged; sign-in is rate limited (10/min per IP) on top of Auth0's brute-force protection, and the reset form gives the same answer whether or not an account exists; every cloud request carries an Auth0 access token that the server verifies (RS256 signature via JWKS, issuer, audience, expiry). Students can only read/change their own record; document statuses, clearance and notifications are written only by the server; bookings are validated on the server; one account per student number (unique index); the database connection uses TLS. Staff endpoints still need the staff code. Students see only their own data; staff lists leave out students' notifications. "Delete my account and data" deletes the student's database record.
 
 ## 8. Known limitations
 
@@ -241,6 +246,7 @@ api/me.js             GET/PUT/PATCH/DELETE: the signed-in student's own record (
 api/students.js       GET: all students (staff code)
 api/review.js         POST: approve / reject / clear / cancel booking (staff code)
 api/settings.js       PUT: closed slots + clinic location (staff code)
+api/auth.js           POST: email + password sign-in / sign-up / refresh / reset via Auth0 (server app secret)
 lib/                  Shared server code (ocr, rules, email, validate, http, auth, db, state, store)
 scripts/dev-server.js Local server that mimics Vercel
 scripts/fake-auth0.js Fake Auth0 for local browser tests only

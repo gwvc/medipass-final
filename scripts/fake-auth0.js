@@ -2,6 +2,7 @@
 // Implements just enough of Auth0 for auth0-spa-js: /authorize (redirects straight back with a code),
 // /oauth/token (code + PKCE, refresh tokens), /.well-known/jwks.json, /v2/logout, /dbconnections/change_password.
 // Choose who "signs in" next with:  POST /_as  {"sub":"auth0|kenji","email":"kenji@lpu.edu.ph"}
+// Email + password (MediPass's own form): /dbconnections/signup and the password-realm grant (server secret "server-secret").
 // Usage: PORT=4011 AUDIENCE=https://medipass-final.vercel.app/api node scripts/fake-auth0.js
 import http from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
@@ -13,7 +14,8 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const { publicKey, privateKey } = await generateKeyPair('RS256');
 const JWK = { ...(await exportJWK(publicKey)), kid: 'fake1', alg: 'RS256', use: 'sig' };
 let nextUser = { sub: 'auth0|student1', email: 'student1@lpu.edu.ph' };
-const codes = new Map(), refresh = new Map();
+const codes = new Map(), refresh = new Map(), users = new Map();
+const strong = pw => pw.length >= 8 && [/[a-z]/, /[A-Z]/, /\d/, /[^a-zA-Z0-9]/].filter(r => r.test(pw)).length >= 3;
 const b64url = b => b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 async function tokens(user, clientId, nonce) {
@@ -56,6 +58,12 @@ http.createServer((req, res) => {
         if (b64url(createHash('sha256').update(p.code_verifier || '').digest()) !== c.challenge) return json(403, { error: 'invalid_grant', error_description: 'PKCE failed' });
         return json(200, await tokens(c.user, c.clientId, c.nonce));
       }
+      if (p.grant_type === 'http://auth0.com/oauth/grant-type/password-realm') {
+        if (p.client_secret !== 'server-secret') return json(401, { error: 'access_denied', error_description: 'Unauthorized' });
+        const u = users.get(String(p.username).toLowerCase());
+        if (!u || u.password !== p.password) return json(403, { error: 'invalid_grant', error_description: 'Wrong email or password.' });
+        return json(200, await tokens(u.user, p.client_id, null));
+      }
       if (p.grant_type === 'refresh_token') {
         const r = refresh.get(p.refresh_token);
         if (!r) return json(403, { error: 'invalid_grant', error_description: 'Unknown or invalid refresh token.' });
@@ -64,6 +72,16 @@ http.createServer((req, res) => {
       }
       return json(400, { error: 'unsupported_grant_type' });
     }
+    if (url.pathname === '/dbconnections/signup') {
+      const p = JSON.parse(body || '{}'), email = String(p.email || '').toLowerCase();
+      if (!strong(p.password || '')) return json(400, { name: 'PasswordStrengthError', code: 'invalid_password', message: 'Password is too weak' });
+      if (users.has(email)) return json(400, { name: 'BadRequestError', code: 'invalid_signup', description: 'Invalid sign up' });
+      const user = { sub: 'auth0|' + b64url(randomBytes(9)), email, given_name: p.given_name, family_name: p.family_name, name: p.name };
+      users.set(email, { password: p.password, user });
+      console.log('signup', email, user.sub);
+      return json(200, { _id: user.sub.slice(6), email, email_verified: false });
+    }
+    if (url.pathname === '/oauth/revoke') { const p = JSON.parse(body || '{}'); refresh.delete(p.token); return json(200, {}); }
     if (url.pathname === '/v2/logout') { res.writeHead(302, { Location: url.searchParams.get('returnTo') || '/' }); return res.end(); }
     if (url.pathname === '/dbconnections/change_password') { res.writeHead(200, { 'Content-Type': 'text/plain', ...cors }); return res.end("We've just sent you an email to reset your password."); }
     json(404, { error: 'not_found' });

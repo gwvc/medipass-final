@@ -80,19 +80,26 @@
      <button class="btn block" type="submit">Sign in</button>
     </form>
     <div id="cloudLogin" class="cloud-only">
-     <button class="btn block lg" type="button" id="a0Login"><svg class="ic"><use href="#i-login"/></svg>Sign in to MediPass</button>
+     <form id="cloudPwForm" class="pw-login" novalidate>
+      <label for="cEmail">Email address</label><input id="cEmail" type="email" autocomplete="username" maxlength="254" placeholder="jdelacruz@lpu.edu.ph">
+      <label for="cPw">Password</label><div class="pw"><input id="cPw" type="password" autocomplete="current-password" maxlength="200"><button type="button" class="pw-eye" data-eye="cPw" aria-label="Show password"><svg class="ic"><use href="#i-eye"/></svg></button></div>
+      <div class="row end tight"><button type="button" class="link" id="cForgot">Forgot password?</button></div>
+      <div id="cloudPwMsg" class="msg" role="alert"></div>
+      <button class="btn block lg" type="submit" id="cPwBtn">Sign in</button>
+     </form>
+     <button class="btn block lg redirect-login" type="button" id="a0Login"><svg class="ic"><use href="#i-login"/></svg>Sign in to MediPass</button>
      <div class="or"><span>or</span></div>
      <button class="btn ghost block lg" type="button" id="a0Google"><svg class="ic"><use href="#i-user"/></svg>Continue with Google</button>
      <div id="cloudMsg" class="msg" role="alert"></div>
     </div>
     <p class="auth-alt">No account yet? <button type="button" class="link" data-auth="register">Register here</button></p>
     <div class="note local-only"><svg class="ic"><use href="#i-lock"/></svg><span>Your account is saved on this device only. Your password is never stored as plain text: only a salted hash is kept.</span></div>
-    <div class="note cloud-only"><svg class="ic"><use href="#i-lock"/></svg><span>Your account works on any device. Sign-in is handled by Auth0, so MediPass never sees or stores your password.</span></div>
+    <div class="note cloud-only"><svg class="ic"><use href="#i-lock"/></svg><span>Your account works on any device. Passwords are kept by Auth0 (encrypted) and are never stored by MediPass.</span></div>
    </div>
 
    <div id="aRegister" class="auth-pane" hidden>
-    <h1 class="local-only">Create your MediPass account</h1><p class="muted local-only">Use your official student number.</p>
-    <h1 class="cloud-only">Complete your MediPass profile</h1><p class="muted cloud-only">One last step: tell the clinic who you are. <span id="a0Who"></span></p>
+    <h1 id="regCreateH">Create your MediPass account</h1><p class="muted" id="regCreateP">Use your official student number.</p>
+    <h1 id="regSetupH" hidden>Complete your MediPass profile</h1><p class="muted" id="regSetupP" hidden>One last step: tell the clinic who you are. <span id="a0Who"></span></p>
     <div id="regWarn" class="alert warn" hidden></div>
     <form id="regForm" novalidate>
      <div class="eyebrow">Personal information</div>
@@ -106,21 +113,21 @@
       <div><label for="rEmail">Email address *</label><input id="rEmail" type="email" autocomplete="email" maxlength="254" placeholder="jdelacruz@lpu.edu.ph"></div>
       <div><label for="rPhone">Contact number *</label><input id="rPhone" type="text" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="0917 123 4567"></div>
      </div>
-     <div class="local-only">
+     <div id="regPw">
      <div class="eyebrow">Account security</div>
      <div class="f2">
       <div><label for="rPw">Password *</label><input id="rPw" type="password" autocomplete="new-password"></div>
       <div><label for="rPw2">Confirm password *</label><input id="rPw2" type="password" autocomplete="new-password"></div>
      </div>
-     <div class="meter" id="meter"><i></i><i></i><i></i><i></i><span id="meterTxt">At least 8 characters with a letter and a number</span></div>
+     <div class="meter" id="meter"><i></i><i></i><i></i><i></i><span id="meterTxt">At least 8 characters with uppercase, lowercase and a number</span></div>
      </div>
      <div class="consent">By registering, you agree that the LPU clinic may collect, store and process your submitted health documents solely for enrollment health clearance, in line with the Data Privacy Act of 2012 (RA 10173). Uploaded files are checked automatically (OCR) and reviewed by authorized clinic staff. Falsified documents are grounds for disciplinary action.</div>
      <label class="check"><input id="rAgree" type="checkbox"> I have read and agree to the terms above and the privacy notice.</label>
      <div id="regMsg" class="msg" role="alert"></div>
-     <button class="btn block" type="submit"><span class="local-only">Create my account</span><span class="cloud-only">Save and continue</span></button>
+     <button class="btn block" type="submit"><span id="regBtnCreate">Create my account</span><span id="regBtnSetup" hidden>Save and continue</span></button>
     </form>
-    <p class="auth-alt local-only">Already have an account? <button type="button" class="link" data-auth="login">Sign in here</button></p>
-    <p class="auth-alt cloud-only">Wrong account? <button type="button" class="link js-logout">Sign out and use another one</button></p>
+    <p class="auth-alt" id="regAltLogin">Already have an account? <button type="button" class="link" data-auth="login">Sign in here</button></p>
+    <p class="auth-alt" id="regAltSwitch" hidden>Wrong account? <button type="button" class="link js-logout">Sign out and use another one</button></p>
    </div>
 
    <div id="aStaff" class="auth-pane" hidden>
@@ -363,7 +370,7 @@
     <div class="grid g-half">
      <div class="card">
       <div class="card-h"><h2><svg class="ic"><use href="#i-shield"/></svg>Privacy</h2></div>
-      <p class="muted cloud-only">Your profile, document results, booking, notes and notifications are saved in the MediPass database (Neon Postgres, over an encrypted connection) so you can sign in from any device. Only you and authorized clinic staff can see them. Your password is handled by Auth0 and never reaches MediPass. Uploaded files are sent to OCR.space to read the text; MediPass does not store the file or its text. Your email address is sent to Brevo only to deliver updates you agreed to.</p>
+      <p class="muted cloud-only">Your profile, document results, booking, notes and notifications are saved in the MediPass database (Neon Postgres, over an encrypted connection) so you can sign in from any device. Only you and authorized clinic staff can see them. Your password is kept by Auth0; when you use the email form it passes through the MediPass server over HTTPS and is never stored. Uploaded files are sent to OCR.space to read the text; MediPass does not store the file or its text. Your email address is sent to Brevo only to deliver updates you agreed to.</p>
       <p class="muted local-only">Your account, profile, document list, booking, notes, notifications and email address are kept on this device. Your password is stored only as a salted hash. When you upload a document, it is sent over HTTPS to the MediPass server, which asks the OCR.space service to read its text. MediPass does not store the file or its text. Your email address is sent to Brevo only to deliver updates you agreed to. Your student number and health details never leave this device.</p>
       <div class="row"><button class="btn soft-red" id="wipe" type="button">Delete my account and data</button></div>
      </div>

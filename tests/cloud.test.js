@@ -9,7 +9,8 @@ import { generateKeyPair, exportJWK, SignJWT } from 'jose';
 const DB = process.env.TEST_DATABASE_URL;
 const skip = !DB && 'set TEST_DATABASE_URL to run the cloud account tests';
 
-let me, students, review, settings, verify, status, _closeDb, query, _resetRateLimits;
+let me, students, review, settings, verify, status, auth, _closeDb, query, _resetRateLimits;
+const users = new Map();
 let upstream, keys, mode = {}, calls = [];
 const AUD = 'https://medipass-final.vercel.app/api';
 const GOOD = 'REPUBLIC OF THE PHILIPPINES MEDICAL CERTIFICATE This is to certify that the patient named below was examined by the undersigned physician and is fit to attend classes. Diagnosis: none. Physician signature over printed name, PRC license number 0123456, M.D.';
@@ -24,6 +25,23 @@ before(async () => {
       calls.push({ url: req.url, body });
       const json = (s, o) => { res.writeHead(s, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
       if (req.url === '/.well-known/jwks.json') return json(200, { keys: [jwk] });
+      // fake Auth0 email + password endpoints
+      if (req.url === '/dbconnections/signup') {
+        const p = JSON.parse(body); const e = p.email.toLowerCase();
+        if (!(p.password.length >= 8 && /[a-z]/.test(p.password) && /[A-Z]/.test(p.password) && /\d/.test(p.password))) return json(400, { name: 'PasswordStrengthError', code: 'invalid_password' });
+        if (users.has(e)) return json(400, { code: 'invalid_signup' });
+        users.set(e, { pw: p.password, sub: 'auth0|' + e.split('@')[0] }); return json(200, { email: e });
+      }
+      if (req.url === '/oauth/token') {
+        const p = JSON.parse(body);
+        if (p.client_secret !== 'srv-secret') return json(401, { error: 'access_denied', error_description: 'Unauthorized' });
+        const sign = sub => token(sub).then(t => json(200, { access_token: t, refresh_token: 'rt-' + sub, expires_in: 86400 }));
+        if (p.grant_type === 'refresh_token') return p.refresh_token.startsWith('rt-') ? sign(p.refresh_token.slice(3)) : json(403, { error: 'invalid_grant' });
+        const u = users.get(String(p.username).toLowerCase());
+        if (!u || u.pw !== p.password || p.realm !== 'Username-Password-Authentication') return json(403, { error: 'invalid_grant', error_description: 'Wrong email or password.' });
+        return sign(u.sub);
+      }
+      if (req.url === '/oauth/revoke' || req.url === '/dbconnections/change_password') return json(200, {});
       if (req.url === '/parse/image') return json(200, { OCRExitCode: 1, IsErroredOnProcessing: false, ParsedResults: [{ ParsedText: mode.text ?? GOOD }] });
       if (req.url === '/v3/smtp/email') return json(201, { messageId: '<x@y>' });
       json(404, {});
@@ -33,6 +51,7 @@ before(async () => {
   const base = 'http://127.0.0.1:' + upstream.address().port;
   Object.assign(process.env, {
     DATABASE_URL: DB, AUTH0_DOMAIN: 'medipass-test.jp.auth0.com', AUTH0_CLIENT_ID: 'client123', AUTH0_AUDIENCE: AUD, AUTH0_BASE_URL: base,
+    AUTH0_SERVER_CLIENT_ID: 'srv-client', AUTH0_SERVER_CLIENT_SECRET: 'srv-secret',
     OCR_SPACE_BASE_URL: base, OCR_SPACE_API_KEY: 'K8fake', BREVO_BASE_URL: base, BREVO_API_KEY: 'xkeysib-fake', MAIL_FROM: 'demo@gmail.com', STAFF_CODE: 'clinic-2026',
   });
   ({ default: me } = await import('../api/me.js'));
@@ -41,6 +60,7 @@ before(async () => {
   ({ default: settings } = await import('../api/settings.js'));
   ({ default: verify } = await import('../api/verify.js'));
   ({ default: status } = await import('../api/status.js'));
+  ({ default: auth } = await import('../api/auth.js'));
   ({ _closeDb, query } = await import('../lib/db.js'));
   ({ _resetRateLimits } = await import('../lib/http.js'));
   await query('DROP TABLE IF EXISTS students, settings');
@@ -68,7 +88,7 @@ const DOCS = ['Medical certificate', 'Vaccination card', 'Blood test result', 'C
 test('status: cloud is on and only public Auth0 values are shared', { skip }, async () => {
   const r = await call(status);
   assert.equal(r.data.cloud, true);
-  assert.deepEqual(Object.keys(r.data.auth).sort(), ['audience', 'clientId', 'domain']);
+  assert.deepEqual(Object.keys(r.data.auth).sort(), ['audience', 'clientId', 'domain', 'password']);
   assert.equal(JSON.stringify(r.data).includes('xkeysib'), false);
   assert.equal(JSON.stringify(r.data).includes(DB), false);
 });
@@ -213,4 +233,58 @@ test('me: note, remove document, read and clear notifications, delete account', 
 test('me: requests from other websites are refused', { skip }, async () => {
   const r = await as('auth0|kenji', me, { method: 'PATCH', body: { action: 'read' }, headers: { origin: 'https://evil.example' } });
   assert.equal(r.status, 403);
+});
+
+test('auth (own form): status says password sign-in is on; the server secret is never shared', { skip }, async () => {
+  const r = await call(status);
+  assert.equal(r.data.auth.password, true);
+  assert.equal(JSON.stringify(r.data).includes('srv-secret'), false);
+});
+
+test('auth signup: checks profile and password, creates Auth0 user + MediPass profile in one step', { skip }, async () => {
+  const P = { first: 'Ana', last: 'Reyes', no: '2022-0-12345', course: 'BS Nursing', year: '1st Year', phone: '09171234567' };
+  let r = await call(auth, { method: 'POST', body: { action: 'signup', email: 'ana@lpu.edu.ph', password: 'Strong2026', profile: { ...P, no: 'x' } } });
+  assert.equal(r.status, 400); assert.equal(calls.some(c => c.url === '/dbconnections/signup'), false); // refused before Auth0
+  r = await call(auth, { method: 'POST', body: { action: 'signup', email: 'ana@lpu.edu.ph', password: 'weakpass1', profile: P } });
+  assert.equal(r.status, 400); assert.equal(r.data.error, 'WEAK_PASSWORD');
+  r = await call(auth, { method: 'POST', body: { action: 'signup', email: 'ana@lpu.edu.ph', password: 'Strong2026', profile: P } });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.ok(r.data.access_token && r.data.refresh_token);
+  assert.equal(r.data.profile.no, '2022-0-12345');
+  assert.equal(r.data.profile.email, 'ana@lpu.edu.ph');
+  const me1 = await call(me, { headers: { authorization: 'Bearer ' + r.data.access_token } });
+  assert.equal(me1.data.profile.first, 'Ana');
+});
+
+test('auth signup: same student number or same email is refused', { skip }, async () => {
+  calls = [];
+  let r = await call(auth, { method: 'POST', body: { action: 'signup', email: 'other@lpu.edu.ph', password: 'Strong2026', profile: { first: 'O', last: 'T', no: '2022-0-12345', phone: '09171234567' } } });
+  assert.equal(r.status, 409); assert.equal(r.data.error, 'NO_TAKEN');
+  assert.equal(calls.some(c => c.url === '/dbconnections/signup'), false);
+  r = await call(auth, { method: 'POST', body: { action: 'signup', email: 'ana@lpu.edu.ph', password: 'Strong2026', profile: { first: 'A', last: 'R', no: '2022-0-99999', phone: '09171234567' } } });
+  assert.equal(r.status, 409); assert.equal(r.data.error, 'EMAIL_TAKEN');
+});
+
+test('auth login: wrong password 401, right password gives working tokens; refresh, revoke, reset', { skip }, async () => {
+  let r = await call(auth, { method: 'POST', body: { action: 'login', email: 'ana@lpu.edu.ph', password: 'nope' } });
+  assert.equal(r.status, 401); assert.equal(r.data.message, 'Incorrect email or password.');
+  r = await call(auth, { method: 'POST', body: { action: 'login', email: 'ANA@lpu.edu.ph', password: 'Strong2026' } });
+  assert.equal(r.status, 200);
+  const sent = JSON.parse(calls.filter(c => c.url === '/oauth/token').pop().body);
+  assert.equal(sent.grant_type, 'http://auth0.com/oauth/grant-type/password-realm');
+  assert.equal(sent.audience, AUD);
+  r = await call(auth, { method: 'POST', body: { action: 'refresh', refresh_token: r.data.refresh_token } });
+  assert.equal(r.status, 200);
+  assert.equal((await call(me, { headers: { authorization: 'Bearer ' + r.data.access_token } })).data.profile.last, 'Reyes');
+  assert.equal((await call(auth, { method: 'POST', body: { action: 'revoke', refresh_token: r.data.refresh_token } })).status, 200);
+  r = await call(auth, { method: 'POST', body: { action: 'reset', email: 'nobody@lpu.edu.ph' } });
+  assert.equal(r.status, 200); assert.match(r.data.message, /If an account exists/);
+});
+
+test('auth: login is rate limited and needs the server app to be configured', { skip }, async () => {
+  for (let i = 0; i < 10; i++) await call(auth, { method: 'POST', body: { action: 'login', email: 'ana@lpu.edu.ph', password: 'x' } });
+  assert.equal((await call(auth, { method: 'POST', body: { action: 'login', email: 'ana@lpu.edu.ph', password: 'x' } })).status, 429);
+  const keep = process.env.AUTH0_SERVER_CLIENT_SECRET; delete process.env.AUTH0_SERVER_CLIENT_SECRET;
+  assert.equal((await call(auth, { method: 'POST', body: { action: 'login', email: 'a@b.co', password: 'x' } })).status, 503);
+  process.env.AUTH0_SERVER_CLIENT_SECRET = keep;
 });

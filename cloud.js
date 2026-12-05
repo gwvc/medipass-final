@@ -10,7 +10,9 @@ let CLOUD = null;        // { domain, clientId, audience } when cloud accounts a
 let auth0c = null;       // Auth0 client (auth0-spa-js)
 let ROSTER = [];         // clinic staff: all students from /api/students
 let PICK = null;         // clinic staff: id of the student shown in Document review
-const CFG_KEY = 'mpCloud', ACCT_KEY = 'mpCloudAcct', SUB_KEY = 'mpCloudSub';
+let PWLOGIN = false;     // email + password on MediPass's own form (server has the Auth0 server app set up)
+let SETUP = false;       // signed in, but the MediPass profile isn't finished yet
+const CFG_KEY = 'mpCloud', ACCT_KEY = 'mpCloudAcct', SUB_KEY = 'mpCloudSub', TOK_KEY = 'mpTok';
 const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* storage blocked */ } };
 
@@ -22,7 +24,7 @@ async function fetchCloudConfig() {
     const d = await r.json();
     if (d.offline) throw new Error('offline');
     services = d;
-    const cfg = d.cloud && d.auth && d.auth.domain && d.auth.clientId ? { domain: String(d.auth.domain), clientId: String(d.auth.clientId), audience: String(d.auth.audience) } : null;
+    const cfg = d.cloud && d.auth && d.auth.domain && d.auth.clientId ? { domain: String(d.auth.domain), clientId: String(d.auth.clientId), audience: String(d.auth.audience), password: d.auth.password === true } : null;
     lsSet(CFG_KEY, cfg ? JSON.stringify(cfg) : null);
     return { cfg, fresh: true };
   } finally { clearTimeout(t); }
@@ -48,7 +50,83 @@ async function a0() {
   });
   return auth0c;
 }
-const cloudToken = async () => (await a0()).getTokenSilently();
+/* Email + password sessions (MediPass's own form): tokens come from /api/auth and are kept on this device,
+   like the Auth0 library does for Google sign-in. They refresh through the server, which holds the app secret. */
+const pwSession = () => { try { const t = JSON.parse(lsGet(TOK_KEY)); return t && t.access ? t : null; } catch { return null; } };
+function savePwSession(d, email) {
+  const old = pwSession() || {};
+  lsSet(TOK_KEY, JSON.stringify({ access: d.access_token, refresh: d.refresh_token || old.refresh || null, exp: Date.now() + (Number(d.expires_in) || 3600) * 1000 - 60_000, email: email || old.email || '' }));
+}
+const jwtSub = t => { try { return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub || null; } catch { return null; } };
+async function authCall(body) {
+  const r = await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
+  const data = await r.json().catch(() => ({}));
+  if (data.offline) throw new Error('You are offline. Signing in needs an internet connection.');
+  return { status: r.status, data };
+}
+async function cloudToken() {
+  const t = pwSession();
+  if (t) {
+    if (Date.now() < t.exp) return t.access;
+    if (!t.refresh) throw new Error('expired');
+    const { status, data } = await authCall({ action: 'refresh', refresh_token: t.refresh });
+    if (status !== 200) { lsSet(TOK_KEY, null); throw new Error(data.message || 'expired'); }
+    savePwSession(data);
+    return data.access_token;
+  }
+  return (await a0()).getTokenSilently();
+}
+
+/** Sign in with email + password on our own form. */
+async function cloudPwLogin(e) {
+  e.preventDefault();
+  const email = normEmail($('#cEmail').value), pw = $('#cPw').value;
+  if (!email || !pw) return msg('#cloudPwMsg', 'Enter your email and password.', 'err');
+  if (!navigator.onLine) return msg('#cloudPwMsg', 'Signing in needs an internet connection.', 'err');
+  $('#cPwBtn').disabled = true; msg('#cloudPwMsg', 'Signing in…', 'info');
+  try {
+    const { status, data } = await authCall({ action: 'login', email, password: pw });
+    if (status !== 200) return msg('#cloudPwMsg', data.message || 'Sign-in failed.', 'err');
+    savePwSession(data, email); $('#cPw').value = '';
+    await afterSignIn({ sub: jwtSub(data.access_token), email });
+  } catch (err) { msg('#cloudPwMsg', err.message || 'Sign-in failed. Please try again.', 'err'); }
+  finally { $('#cPwBtn').disabled = false; }
+}
+/** Create an account on our own form: Auth0 user + MediPass profile in one step (server checks the student number first). */
+async function cloudSignup(profile, password) {
+  msg('#regMsg', 'Creating your account…', 'info');
+  try {
+    const { status, data } = await authCall({ action: 'signup', email: profile.email, password, profile });
+    if (status !== 200) return msg('#regMsg', data.message || 'Could not create your account.', 'err');
+    savePwSession(data, profile.email);
+    lsSet(SUB_KEY, jwtSub(data.access_token));
+    setCloudAcct(data.profile, data.created);
+    S = clean({}); cloudApply(data.state);
+    $('#regForm').reset(); $('#meter').dataset.n = 0;
+    enterApp(); toast('Account created. Welcome!', 'ok');
+  } catch (err) { msg('#regMsg', err.message || 'Could not create your account.', 'err'); }
+}
+async function cloudForgot() {
+  const email = normEmail($('#cEmail').value);
+  if (!email) { msg('#cloudPwMsg', 'Type your email address above first, then tap "Forgot password?".', 'warn'); return $('#cEmail').focus(); }
+  try {
+    const { status, data } = await authCall({ action: 'reset', email });
+    msg('#cloudPwMsg', status === 200 ? data.message : (data.message || 'Could not send the reset email.'), status === 200 ? 'ok' : 'err');
+  } catch (err) { msg('#cloudPwMsg', err.message, 'err'); }
+}
+/** Shared by both sign-in methods: load the record, then open the app or the profile step. */
+async function afterSignIn(user) {
+  if (lsGet(SUB_KEY) !== user.sub) { S = clean({}); A = null; lsSet(ACCT_KEY, null); idb.clear().catch(() => {}); lsSet(SUB_KEY, user.sub); }
+  if ((await cloudSync()) === 'profile') return showProfileSetup(user);
+  enterApp();
+}
+/** Register pane: "Create your account" (with password) or "Complete your profile" (after Google / Auth0 sign-up). */
+function regModeUI() {
+  const setup = !!CLOUD && (SETUP || !PWLOGIN);
+  $('#regCreateH').hidden = $('#regCreateP').hidden = $('#regBtnCreate').hidden = $('#regAltLogin').hidden = setup;
+  $('#regSetupH').hidden = $('#regSetupP').hidden = $('#regBtnSetup').hidden = $('#regAltSwitch').hidden = !setup;
+  $('#regPw').hidden = setup;
+}
 
 function cloudLogin(kind) {
   if (!navigator.onLine) return msg('#cloudMsg', 'Signing in needs an internet connection.', 'err');
@@ -59,11 +137,17 @@ function cloudLogin(kind) {
 }
 
 function clearCloudCache() {
-  ['mp', ACCT_KEY].forEach(k => lsSet(k, null));
+  ['mp', ACCT_KEY, TOK_KEY].forEach(k => lsSet(k, null));
+  SETUP = false;
   idb.clear().catch(() => {});
   S = clean({}); A = null; selDate = selTime = null;
 }
 async function cloudLogout() {
+  const t = pwSession();
+  if (t) {   // email + password session: sign the refresh token out on Auth0, no redirect needed
+    if (t.refresh && navigator.onLine) authCall({ action: 'revoke', refresh_token: t.refresh }).catch(() => {});
+    clearCloudCache(); showAuth('login'); return;
+  }
   clearCloudCache();
   try {
     const c = await a0();
@@ -121,6 +205,7 @@ async function cloudPatch(body, okText) {
 }
 
 function showProfileSetup(user) {
+  SETUP = true;
   showAuth('register');
   $('#a0Who').textContent = user && user.email ? `Signed in as ${user.email}.` : '';
   if (user && user.email && !$('#rEmail').value) $('#rEmail').value = user.email;
@@ -130,11 +215,23 @@ function showProfileSetup(user) {
 
 async function cloudBoot() {
   document.body.classList.add('cloud');
+  PWLOGIN = !!CLOUD.password;
+  document.body.classList.toggle('pwlogin', PWLOGIN);
   if (S.admin && staffCode()) { enterApp(); loadRoster(); return; }
   if (S.admin) { S.admin = false; save(); }
   const cached = loadCloudAcct();
   const qs = location.search;
   if (!navigator.onLine) { if (cached) { A = cached; enterApp(); } else { showAuth('login'); msg('#cloudMsg', 'You are offline. Connect to the internet to sign in.', 'warn'); } return; }
+  const t = pwSession();
+  if (t && !/[?&](code|error)=/.test(qs)) {   // signed in with email + password earlier
+    try { await afterSignIn({ sub: jwtSub(t.access), email: t.email }); }
+    catch (e) {
+      if (e && e.auth) { clearCloudCache(); showAuth('login'); return msg('#cloudPwMsg', e.message, 'err'); }
+      if (cached) { A = cached; enterApp(); toast('Could not reach MediPass right now. Showing your saved data.', 'err'); }
+      else { clearCloudCache(); showAuth('login'); msg('#cloudPwMsg', (e && e.message) || 'Please sign in again.', 'err'); }
+    }
+    return;
+  }
   try {
     const c = await a0();
     if (/[?&]error=/.test(qs)) {
@@ -145,12 +242,7 @@ async function cloudBoot() {
       try { await c.handleRedirectCallback(); } finally { history.replaceState(null, '', location.pathname); }
     }
     if (!(await c.isAuthenticated())) { if (cached) clearCloudCache(); return showAuth('login'); }
-    const user = await c.getUser();
-    if (lsGet(SUB_KEY) !== user.sub) {            // a different person on this device: start clean
-      S = clean({}); A = null; lsSet(ACCT_KEY, null); idb.clear().catch(() => {}); lsSet(SUB_KEY, user.sub);
-    }
-    if ((await cloudSync()) === 'profile') return showProfileSetup(user);
-    enterApp();
+    await afterSignIn(await c.getUser());
   } catch (e) {
     if (e && e.auth) { clearCloudCache(); showAuth('login'); return msg('#cloudMsg', e.message, 'err'); }
     if (cached) { A = cached; enterApp(); toast('Could not reach MediPass right now. Showing your saved data.', 'err'); }
@@ -183,6 +275,11 @@ async function cloudSaveProfile(profile) {
 
 /** Password reset email (only for email + password accounts; Google accounts change it at Google). */
 async function cloudResetPassword() {
+  const t = pwSession();
+  if (t) {
+    try { await authCall({ action: 'reset', email: t.email }); return msg('#a0ResetMsg', `We sent a password reset link to ${mask(t.email)}.`, 'ok'); }
+    catch { return msg('#a0ResetMsg', 'Could not send the reset email. Try again later.', 'err'); }
+  }
   const c = await a0().catch(() => null);
   const u = c ? await c.getUser().catch(() => null) : null;
   if (!u || !String(u.sub || '').startsWith('auth0|')) return msg('#a0ResetMsg', 'You sign in with Google, so your password is managed by your Google account.', 'info');
@@ -195,6 +292,8 @@ async function cloudResetPassword() {
   } catch { msg('#a0ResetMsg', 'Could not send the reset email. Try again later.', 'err'); }
 }
 async function cloudAccountText() {
+  const t = pwSession();
+  if (t) { $('#a0AcctTxt').textContent = `You sign in with your email and password (${t.email}). Auth0 keeps your password; MediPass never stores it.`; $('#a0Reset').hidden = false; return; }
   const c = await a0().catch(() => null);
   const u = c ? await c.getUser().catch(() => null) : null;
   if (!u) return;

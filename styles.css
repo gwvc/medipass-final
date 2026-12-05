@@ -539,3 +539,8 @@ body.cloud .local-only{display:none!important}
 .splash .as-mark{width:56px;height:56px;border-radius:16px;animation:spl 1.2s ease-in-out infinite}
 @keyframes spl{0%,100%{transform:scale(1)}50%{transform:scale(.92)}}
 @media (prefers-reduced-motion:reduce){.splash .as-mark{animation:none}}
+
+/* Cloud sign-in: our own email + password form when the server supports it, otherwise Auth0's page */
+body:not(.pwlogin) .pw-login{display:none!important}
+body.pwlogin .redirect-login{display:none!important}
+#cloudPwForm .btn{margin-top:4px}
