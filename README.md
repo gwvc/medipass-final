@@ -128,7 +128,7 @@ After installing, MediPass opens in its own window without the browser bar.
 ### Online tests
 0. **Accounts:** Open the site (it starts on the login page) → **Register here** (e.g. student number `2024-00123-CV-0`) → you land on the Dashboard. Logout → sign in with a wrong password (error) → the right one. Profile → Edit details → save; Change password → logout → sign in with the new one.
 1. **Status:** `/api/status` shows all three services as `true`.
-2. **Email opt-in:** Dashboard → Email updates → enter your email → tick consent → Save.
+2. **Email opt-in:** Notifications → Email updates → enter your email → tick consent → Save.
 3. **Accepted document:** Documents → Medical certificate → Upload a clear photo of a real or sample medical certificate. Expect **Approved**, an OCR line ("… words read") and **Email sent**. Check the inbox (and spam folder).
 4. **Rejected document:** Upload a blank or very blurry photo. Expect **Rejected** with a reason, plus an email asking to resubmit.
    **Handwritten document:** Upload a mostly handwritten certificate. Expect **Staff review** (not rejected).
