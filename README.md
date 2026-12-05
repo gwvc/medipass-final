@@ -198,4 +198,4 @@ vercel.json           Security headers + function settings
 ```
 
 ## Team
-Adoremos, Eyanne Francine A. · Cahapay, Gerard William V. · Gravillo, Marydel M. · Luyahan, Marie Jeremie M. · Salazar, Keit Vincent E. · Santiago, Mishay Marie C.
+Adoremos, Eyanne Francine A. · Cahapay, Gerard William V. · Gravillo, Marydel M. · Luyahan, Marie Jeremie M. · Salazar, Keit Vincent E. · Santiago, Mishay Marie C. · Wakabayashi, Kenji A.
