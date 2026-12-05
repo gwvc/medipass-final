@@ -692,12 +692,33 @@ function pwScore(pw) { let n = 0; if (pw.length >= 8) n++; if (/[a-z]/.test(pw) 
 const pwOk = pw => pw.length >= 8 && /\d/.test(pw) && /[a-z]/i.test(pw);
 
 /* --- screens --- */
+const brand = (sub, ic = 'shield') => `<div class="as-brand"><span class="as-mark">${icon(ic)}</span><span><b>MediPass</b><small>${sub}</small></span></div>`;
+const floater = (cls, dot, ic, t, s) => `<div class="as-float ${cls}"><span class="dot ${dot}">${icon(ic)}</span><div><b>${t}</b><small>${s}</small></div></div>`;
+const feats = list => `<ul class="as-feats">${list.map(([ic, t, s]) => `<li>${icon(ic)}<div><b>${t}</b><span>${s}</span></div></li>`).join('')}</ul>`;
 const SIDE = {
-  student: `<div class="auth-logo">${icon('shield')}</div><b>MediPass</b><span>Health Clearance Portal</span><hr><p>Submit your medical documents online before enrollment day and skip the clinic line.</p>`,
-  register: `<div class="auth-logo">${icon('shield')}</div><b>MediPass</b><span>Student registration</span><hr>
-    <ol class="auth-steps"><li><i>1</i><div><b>Register</b>Fill in your student details and create your account</div></li><li><i>2</i><div><b>Submit documents</b>Upload your required health documents online</div></li><li><i>3</i><div><b>Get cleared</b>Book your clinic slot once all documents are approved</div></li></ol>`,
-  staff: `<div class="auth-logo dark">${icon('chip')}</div><b>MediPass Clinic</b><span>Clinic Staff Portal</span><hr>
-    <ul class="auth-feats"><li>${icon('file')}Review and approve student health documents</li><li>${icon('cal')}Manage clinic appointment slots and schedules</li><li>${icon('shield')}Issue final health clearance to students</li></ul>`,
+  student: `${brand('LPU Cavite · Health Clearance Portal')}
+    <div class="as-mid"><h2>Get health-cleared for enrollment, <em>without the clinic line.</em></h2>
+      <p>Upload your 5 clinic documents, get them checked in seconds, and book your clinic visit, all from your phone.</p>
+      <div class="as-visual"><div class="as-art">${ILLO.clip}</div>
+        ${floater('f1', 'green', 'check', 'Medical certificate', 'Approved automatically')}
+        ${floater('f2', 'amber', 'cal', 'Clinic visit booked', 'Mon, 9:00 AM · LPU Cavite Clinic')}
+        ${floater('f3', 'red', 'mail', 'Email update sent', 'Your chest X-ray was accepted')}</div></div>
+    ${feats([['check-c', 'Auto-checked', 'Each file is read by OCR'], ['mail', 'Email updates', 'Know as soon as it\'s checked'], ['download', 'Works offline', 'Install it like an app']])}`,
+  register: `${brand('LPU Cavite · Student registration')}
+    <div class="as-mid"><h2>Create your account, <em>then you're 3 steps away.</em></h2>
+      <p>Use your official student number. Your account and health details stay on this device.</p>
+      <ol class="as-steps"><li><i>1</i><div><b>Register</b><span>Fill in your student details and create your account</span></div></li>
+        <li><i>2</i><div><b>Submit documents</b><span>Upload your 5 required health documents online</span></div></li>
+        <li><i>3</i><div><b>Get cleared</b><span>Book your clinic slot once everything is approved</span></div></li></ol></div>
+    ${feats([['lock', 'Private', 'Password stored as a hash'], ['check-c', 'Fast', 'Most files checked in seconds'], ['bell', 'Updates', 'In-app and by email']])}`,
+  staff: `${brand('Clinic Staff Portal · LPU Cavite', 'chip')}
+    <div class="as-mid"><h2>Review, schedule and clear, <em>all in one place.</em></h2>
+      <p>Only the documents the automatic check can't decide on reach you, so the clinic line stays short.</p>
+      <div class="as-visual"><div class="as-art">${ILLO.clinic}</div>
+        ${floater('f1', 'amber', 'review', 'Dental certificate', 'Needs your review')}
+        ${floater('f2', 'green', 'award', 'Juan D. is cleared', 'Email sent to the student')}
+        ${floater('f3', 'blue', 'cal', 'Slots updated', 'Dec 24 closed for the holiday')}</div></div>
+    ${feats([['file', 'Document review', 'Approve or send back'], ['cal', 'Schedules', 'Open or close slots'], ['shield', 'Clearance', 'Issue the final OK']])}`,
 };
 function showAuth(mode = 'login') {
   document.body.classList.add('signed-out');
