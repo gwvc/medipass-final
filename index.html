@@ -52,11 +52,89 @@
   <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0M16 4.6a3.5 3.5 0 010 6.8M18 14.5a6.5 6.5 0 013.5 5.5"/></symbol>
   <symbol id="i-award" viewBox="0 0 24 24"><circle cx="12" cy="9" r="6"/><path d="M8.5 14l-1.5 7 5-3 5 3-1.5-7"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-cap" viewBox="0 0 24 24"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2.5 9 2.5 12 0v-5M22 9v6"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-8-4.6-8-10.5A4.5 4.5 0 0112 7a4.5 4.5 0 018 2.5C20 15.4 12 20 12 20z"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 006 6L16 13l5 2v4a2 2 0 01-2 2A16 16 0 013 5a2 2 0 012-2z"/></symbol>
+  <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13a1 1 0 001 1h8a1 1 0 001-1l1-13M9 7V4h6v3"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
  </defs>
 </svg>
 
-<div class="shell" id="shell" data-role="student">
+<!-- ===================== SIGN IN / REGISTER ===================== -->
+<div class="auth" id="auth" hidden>
+ <div class="auth-card">
+  <div class="auth-side" id="authSide"></div>
+  <div class="auth-main">
+   <div id="aLogin" class="auth-pane">
+    <h1>Welcome back</h1><p class="muted">Sign in to your MediPass account</p>
+    <div class="seg" role="tablist"><button type="button" class="on" data-auth="login">Student login</button><button type="button" data-auth="staff">Clinic staff</button></div>
+    <form id="loginForm" novalidate>
+     <label for="lCampus">Campus</label><select id="lCampus"><option>LPU Cavite</option></select>
+     <label for="lNo">Student number</label><input id="lNo" type="text" autocomplete="username" placeholder="2024-00123-CV-0" maxlength="20">
+     <label for="lPw">Password</label><div class="pw"><input id="lPw" type="password" autocomplete="current-password"><button type="button" class="pw-eye" data-eye="lPw" aria-label="Show password"><svg class="ic"><use href="#i-eye"/></svg></button></div>
+     <div class="row end tight"><button type="button" class="link" data-auth="forgot">Forgot password?</button></div>
+     <div id="loginMsg" class="msg" role="alert"></div>
+     <button class="btn block" type="submit">Sign in</button>
+    </form>
+    <p class="auth-alt">No account yet? <button type="button" class="link" data-auth="register">Register here</button></p>
+    <div class="note"><svg class="ic"><use href="#i-lock"/></svg><span>Your account is saved on this device only. Your password is never stored as plain text: only a salted hash is kept.</span></div>
+   </div>
+
+   <div id="aRegister" class="auth-pane" hidden>
+    <h1>Create your MediPass account</h1><p class="muted">Use your official student number.</p>
+    <div id="regWarn" class="alert warn" hidden></div>
+    <form id="regForm" novalidate>
+     <div class="eyebrow">Personal information</div>
+     <div class="f2">
+      <div><label for="rFirst">First name *</label><input id="rFirst" type="text" autocomplete="given-name" maxlength="40"></div>
+      <div><label for="rLast">Last name *</label><input id="rLast" type="text" autocomplete="family-name" maxlength="40"></div>
+      <div><label for="rNo">Student number *</label><input id="rNo" type="text" placeholder="2024-00123-CV-0" maxlength="20" autocomplete="username"></div>
+      <div><label for="rCampus">Campus *</label><select id="rCampus"><option>LPU Cavite</option></select></div>
+      <div><label for="rCourse">Course *</label><select id="rCourse"><option>BS Information Technology</option><option>BS Computer Science</option><option>BS Nursing</option><option>BS Accountancy</option><option>BS Business Administration</option><option>BS Hospitality Management</option><option>BS Tourism Management</option><option>BS Psychology</option><option>BS Civil Engineering</option><option>BS Electrical Engineering</option><option>BS Mechanical Engineering</option><option>BS Criminology</option><option>AB Communication</option><option>Other</option></select></div>
+      <div><label for="rYear">Year level *</label><select id="rYear"><option>Incoming freshman</option><option>1st Year</option><option>2nd Year</option><option>3rd Year</option><option>4th Year</option><option>5th Year</option></select></div>
+      <div><label for="rEmail">Email address *</label><input id="rEmail" type="email" autocomplete="email" maxlength="254" placeholder="jdelacruz@lpu.edu.ph"></div>
+      <div><label for="rPhone">Contact number *</label><input id="rPhone" type="text" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="0917 123 4567"></div>
+     </div>
+     <div class="eyebrow">Account security</div>
+     <div class="f2">
+      <div><label for="rPw">Password *</label><input id="rPw" type="password" autocomplete="new-password"></div>
+      <div><label for="rPw2">Confirm password *</label><input id="rPw2" type="password" autocomplete="new-password"></div>
+     </div>
+     <div class="meter" id="meter"><i></i><i></i><i></i><i></i><span id="meterTxt">At least 8 characters with a letter and a number</span></div>
+     <div class="consent">By registering, you agree that the LPU clinic may collect, store and process your submitted health documents solely for enrollment health clearance, in line with the Data Privacy Act of 2012 (RA 10173). Uploaded files are checked automatically (OCR) and reviewed by authorized clinic staff. Falsified documents are grounds for disciplinary action.</div>
+     <label class="check"><input id="rAgree" type="checkbox"> I have read and agree to the terms above and the privacy notice.</label>
+     <div id="regMsg" class="msg" role="alert"></div>
+     <button class="btn block" type="submit">Create my account</button>
+    </form>
+    <p class="auth-alt">Already have an account? <button type="button" class="link" data-auth="login">Sign in here</button></p>
+   </div>
+
+   <div id="aStaff" class="auth-pane" hidden>
+    <span class="pill dark"><svg class="ic"><use href="#i-lock"/></svg>Staff &amp; administrators only</span>
+    <h1>Staff sign in</h1><p class="muted">Enter your clinic staff credentials</p>
+    <div class="seg dark" role="tablist"><button type="button" data-auth="login">Student login</button><button type="button" class="on" data-auth="staff">Clinic staff</button></div>
+    <form id="staffLoginForm" novalidate>
+     <label for="sId">Staff ID</label><input id="sId" type="text" placeholder="CLINIC-STAFF-001" maxlength="30" autocomplete="username">
+     <label for="sCode">Staff code</label><div class="pw"><input id="sCode" type="password" autocomplete="current-password" maxlength="100"><button type="button" class="pw-eye" data-eye="sCode" aria-label="Show code"><svg class="ic"><use href="#i-eye"/></svg></button></div>
+     <div id="sLoginMsg" class="msg" role="alert"></div>
+     <button class="btn dark block" type="submit" id="sLoginBtn"><svg class="ic"><use href="#i-login"/></svg>Sign in</button>
+    </form>
+    <div class="note"><svg class="ic"><use href="#i-lock"/></svg><span>Restricted to authorized LPU clinic staff. The staff code is checked by the MediPass server.</span></div>
+    <p class="auth-alt">Are you a student? <button type="button" class="link" data-auth="login">Go to student portal</button></p>
+   </div>
+
+   <div id="aForgot" class="auth-pane" hidden>
+    <h1>Forgot your password?</h1>
+    <p class="muted">MediPass keeps your account only on this device, so there is no password email to send. You can reset MediPass on this device and register again. This deletes your saved documents list, booking and notes on this device.</p>
+    <div class="row"><button type="button" class="btn soft-red" id="resetDevice">Reset MediPass on this device</button><button type="button" class="btn ghost" data-auth="login">Back to sign in</button></div>
+   </div>
+  </div>
+ </div>
+</div>
+
+<div class="shell" id="shell" data-role="student" hidden>
  <!-- ===== Sidebar (tablet/desktop) ===== -->
  <aside class="side" aria-label="MediPass">
   <div class="brand">
@@ -66,7 +144,7 @@
   </div>
   <nav class="side-nav" id="sideNav" aria-label="Main"></nav>
   <div class="side-foot">
-   <button type="button" class="side-btn js-role" id="role"><svg class="ic"><use href="#i-login"/></svg><span class="js-role-txt">Clinic staff sign-in</span></button>
+   <button type="button" class="side-btn js-logout" id="role"><svg class="ic"><use href="#i-logout"/></svg><span>Logout</span></button>
    <div class="side-user">
     <div class="av js-av">ST</div>
     <div class="side-user-t"><div class="js-uname">Student</div><div class="side-user-s"><span class="dot js-dot"></span><span class="js-usub">On this device</span></div></div>
@@ -79,7 +157,7 @@
   <header class="mbar">
    <div class="brand-ic"><svg class="ic"><use href="#i-shield"/></svg></div>
    <div class="mbar-t">MediPass<small class="js-brand-sub">LPU Cavite</small></div>
-   <button type="button" class="mbar-btn js-role" id="roleM"><span class="js-role-short">Staff sign-in</span></button>
+   <button type="button" class="mbar-btn js-logout" id="roleM">Logout</button>
    <span class="mbar-pill js-net" role="status">Online</span>
   </header>
 
@@ -214,15 +292,49 @@
 
    <!-- ===================== MY PROFILE ===================== -->
    <section id="profile" class="view" aria-label="My profile">
+    <div class="card prof-head" id="profHead"></div>
+    <div id="profView"></div>
+    <form id="profEdit" class="card" novalidate hidden>
+     <div class="card-h"><h2><svg class="ic"><use href="#i-note"/></svg>Edit your details</h2></div>
+     <div class="eyebrow">Academic information</div>
+     <div class="f2">
+      <div><label for="pFirst">First name *</label><input id="pFirst" type="text" autocomplete="given-name" maxlength="40"></div>
+      <div><label for="pLast">Last name *</label><input id="pLast" type="text" autocomplete="family-name" maxlength="40"></div>
+      <div><label for="pCourse">Course *</label><select id="pCourse"><option>BS Information Technology</option><option>BS Computer Science</option><option>BS Nursing</option><option>BS Accountancy</option><option>BS Business Administration</option><option>BS Hospitality Management</option><option>BS Tourism Management</option><option>BS Psychology</option><option>BS Civil Engineering</option><option>BS Electrical Engineering</option><option>BS Mechanical Engineering</option><option>BS Criminology</option><option>AB Communication</option><option>Other</option></select></div>
+      <div><label for="pYear">Year level *</label><select id="pYear"><option>Incoming freshman</option><option>1st Year</option><option>2nd Year</option><option>3rd Year</option><option>4th Year</option><option>5th Year</option></select></div>
+     </div>
+     <div class="eyebrow">Personal &amp; medical overview</div>
+     <div class="f2">
+      <div><label for="pDob">Date of birth</label><input id="pDob" type="date"></div>
+      <div><label for="pSex">Sex</label><select id="pSex"><option value="">Select</option><option value="Female">Female</option><option value="Male">Male</option><option value="Prefer not to say">Prefer not to say</option></select></div>
+      <div><label for="pBlood">Blood type</label><select id="pBlood"><option value="">Select</option><option value="A+">A+</option><option value="A-">A-</option><option value="B+">B+</option><option value="B-">B-</option><option value="AB+">AB+</option><option value="AB-">AB-</option><option value="O+">O+</option><option value="O-">O-</option><option value="Don't know">Don't know</option></select></div>
+      <div><label for="pPhone">Contact number *</label><input id="pPhone" type="text" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="0917 123 4567"></div>
+      <div><label for="pEmail">Email address *</label><input id="pEmail" type="email" autocomplete="email" maxlength="254"></div>
+      <div><label for="pAllergy">Allergies</label><input id="pAllergy" type="text" maxlength="100" placeholder="e.g. Penicillin, or None"></div>
+      <div><label for="pCond">Existing conditions</label><input id="pCond" type="text" maxlength="100" placeholder="e.g. Asthma, or None"></div>
+      <div><label for="pMeds">Maintenance medications</label><input id="pMeds" type="text" maxlength="100" placeholder="e.g. None"></div>
+     </div>
+     <div class="eyebrow">Emergency contact</div>
+     <div class="f2">
+      <div><label for="pEcName">Full name</label><input id="pEcName" type="text" maxlength="60"></div>
+      <div><label for="pEcRel">Relationship</label><input id="pEcRel" type="text" maxlength="30" placeholder="e.g. Mother"></div>
+      <div><label for="pEcPhone">Contact number</label><input id="pEcPhone" type="text" inputmode="tel" maxlength="20" placeholder="0917 123 4567"></div>
+     </div>
+     <div id="profMsg" class="msg" role="alert"></div>
+     <div class="row end"><button class="btn ghost" type="button" id="profCancel">Cancel</button><button class="btn" type="submit">Save changes</button></div>
+    </form>
     <div class="grid g-half">
      <div class="card">
-      <div class="card-h"><h2><svg class="ic"><use href="#i-user"/></svg>Your details</h2></div>
-      <form id="profileForm" novalidate>
-       <label for="pname">Display name <span class="muted">(optional, shown in the app and to clinic staff on this device)</span></label>
-       <input id="pname" type="text" autocomplete="name" maxlength="60" placeholder="Juan Dela Cruz">
-       <div class="row"><button class="btn" type="submit">Save</button></div>
+      <div class="card-h"><h2><svg class="ic"><use href="#i-lock"/></svg>Account &amp; security</h2></div>
+      <form id="pwForm" novalidate>
+       <label for="pwOld">Current password</label><input id="pwOld" type="password" autocomplete="current-password">
+       <div class="f2">
+        <div><label for="pwNew">New password</label><input id="pwNew" type="password" autocomplete="new-password"></div>
+        <div><label for="pwNew2">Confirm new password</label><input id="pwNew2" type="password" autocomplete="new-password"></div>
+       </div>
+       <div class="row"><button class="btn dark" type="submit">Change password</button><button class="btn ghost js-logout" type="button"><svg class="ic"><use href="#i-logout"/></svg>Logout</button></div>
       </form>
-      <div id="profileStat" class="msg" role="status" aria-live="polite"></div>
+      <div id="pwMsg" class="msg" role="status" aria-live="polite"></div>
      </div>
      <div class="card">
       <div class="card-h"><h2><svg class="ic"><use href="#i-download"/></svg>Install the app</h2></div>
@@ -233,9 +345,34 @@
     </div>
     <div class="grid g-half">
      <div class="card">
-      <div class="card-h"><h2><svg class="ic"><use href="#i-lock"/></svg>Privacy</h2></div>
-      <p class="muted">Your name, document list, booking, notes, notifications and email address are kept on this device. When you upload a document, it is sent over HTTPS to the MediPass server, which asks the OCR.space service to read its text. MediPass does not store the file or its text. Your email address is sent to Brevo only to deliver updates you agreed to. No student number, password or location is collected.</p>
-      <div class="row"><button class="btn soft-red" id="wipe" type="button">Delete all my data</button></div>
+      <div class="card-h"><h2><svg class="ic"><use href="#i-shield"/></svg>Privacy</h2></div>
+      <p class="muted">Your account, profile, document list, booking, notes, notifications and email address are kept on this device. Your password is stored only as a salted hash. When you upload a document, it is sent over HTTPS to the MediPass server, which asks the OCR.space service to read its text. MediPass does not store the file or its text. Your email address is sent to Brevo only to deliver updates you agreed to. Your student number and health details never leave this device.</p>
+      <div class="row"><button class="btn soft-red" id="wipe" type="button">Delete my account and data</button></div>
+     </div>
+    </div>
+   </section>
+
+   <!-- ===================== STAFF: MY PROFILE ===================== -->
+   <section id="sprofile" class="view" aria-label="Staff profile">
+    <div class="card prof-head" id="sprofHead"></div>
+    <div class="grid g-half">
+     <form id="sprofForm" class="card" novalidate>
+      <div class="card-h"><h2><svg class="ic"><use href="#i-user"/></svg>Staff information</h2></div>
+      <div class="f2">
+       <div><label for="spName">Full name</label><input id="spName" type="text" maxlength="60" placeholder="Maria Santos"></div>
+       <div><label for="spId">Staff ID</label><input id="spId" type="text" maxlength="30"></div>
+       <div><label for="spPos">Position</label><select id="spPos"><option>Clinic Nurse</option><option>Clinic Physician</option><option>Dentist</option><option>Clinic Staff</option></select></div>
+       <div><label for="spEmail">Work email</label><input id="spEmail" type="email" maxlength="254" placeholder="clinic@lpu.edu.ph"></div>
+       <div><label for="spPhone">Local / contact number</label><input id="spPhone" type="text" maxlength="20"></div>
+       <div><label>Campus</label><input type="text" value="LPU Cavite" disabled></div>
+      </div>
+      <div id="spMsg" class="msg" role="status" aria-live="polite"></div>
+      <div class="row"><button class="btn" type="submit">Save</button></div>
+     </form>
+     <div class="stack">
+      <div class="card"><div class="card-h"><h2><svg class="ic"><use href="#i-lock"/></svg>Session</h2></div><div id="sprofSession" class="kv"></div>
+       <div class="row"><button class="btn dark js-logout" type="button"><svg class="ic"><use href="#i-logout"/></svg>Logout</button></div></div>
+      <div class="card"><div class="card-h"><h2><svg class="ic"><use href="#i-award"/></svg>Your activity</h2></div><div id="sprofStats" class="stats stats-3"></div></div>
      </div>
     </div>
    </section>
@@ -303,19 +440,9 @@
 </div>
 
 <!-- ===== Bottom navigation (phones) ===== -->
-<nav class="bnav" id="bNav" aria-label="Main"></nav>
+<nav class="bnav" id="bNav" aria-label="Main" hidden></nav>
 
-<dialog id="staffDlg" aria-labelledby="staffTitle">
- <form id="staffForm" novalidate>
-  <div class="dlg-ic"><svg class="ic"><use href="#i-lock"/></svg></div>
-  <h2 id="staffTitle">Clinic staff sign-in</h2>
-  <p class="muted">Enter the staff code to open the Document review screen. The code is checked by the server.</p>
-  <label for="staffCode">Staff code</label>
-  <input id="staffCode" type="password" autocomplete="current-password" maxlength="100">
-  <div id="staffMsg" class="msg" role="alert"></div>
-  <div class="row end"><button class="btn ghost" type="button" id="staffCancel">Cancel</button><button class="btn" type="submit" id="staffGo">Sign in</button></div>
- </form>
-</dialog>
+
 
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="app.js"></script>

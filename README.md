@@ -18,19 +18,21 @@ MediPass is an installable, offline-capable web app (PWA) that lets students sub
 
 | Feature | What it does |
 |---|---|
-| Document upload + OCR check | Student uploads 5 required documents (JPG, PNG or PDF). Photos are compressed in the browser to fit the 1 MB limit, then the server sends them to OCR.space. Clear documents are auto-accepted; blank or clearly wrong ones are sent back with a reason; borderline and mostly handwritten ones go to clinic staff. Photo tips are shown on the upload screen. |
+| Sign in / register | Separate **Student login** and **Clinic staff** sign-in screens. Students register with their name, student number (`2024-00123-CV-0` format), campus, course, year level, email, contact number and a password (strength meter, terms consent). Passwords are hashed with PBKDF2-SHA256 (150,000 rounds, random salt); 5 wrong tries locks sign-in for 30 seconds. Logout is in the sidebar, the mobile header and the More menu. |
+| Document upload + OCR check | Student uploads 5 required documents (JPG, PNG or PDF), and can **remove** an attached file with the trash button (asks to confirm first). Photos are compressed in the browser to fit the 1 MB limit, then the server sends them to OCR.space. Clear documents are auto-accepted; blank or clearly wrong ones are sent back with a reason; borderline and mostly handwritten ones go to clinic staff. Photo tips are shown on the upload screen. |
 | Email updates | Student opts in with an email address. Brevo sends an email after each automatic check and after each staff decision. |
-| Clinic staff review | Staff sign in with a staff code (checked on the server), see the OCR results, and approve or reject. Rejections include a reason that is also emailed to the student. |
+| Clinic staff review | Staff sign in with a Staff ID + staff code (the code is checked on the server), see the OCR results, and approve or reject. Rejections include a reason that is also emailed to the student. |
 | Slot booking | Month calendar and time slots; unlocks once all 5 documents are approved. Dates/times closed by staff are crossed out. |
 | My clearance | The 5 clearance requirements and the health notes (voice input). |
 | My appointment | Booking pass with a reference code to show at the clinic (works offline). |
 | Notifications | In-app history of every result and booking update (unread badge), plus email update settings. |
-| My profile | Optional display name, install button, privacy controls. |
+| My profile (student) | Academic info, personal & medical overview (birthday, sex, blood type, allergies, conditions, maintenance meds) with medical flags, emergency contact, Edit details, change password, install button, and "Delete my account and data". Staff see these details in Document review. |
+| My profile (staff) | Name, Staff ID, position, work email, contact number, session info, Logout, and activity counts (approved / sent back / cleared). |
 | Clinic staff pages | Dashboard, All students, Document review, Appointments, Manage slots (open/close dates and times), Clearances (Mark as cleared → email to the student), Settings (clinic location, server status). |
 | Health notes with voice input | Tap **Speak**, talk, edit the text, then save. Typing always works too. |
 | Campus heat advisory | Live temperature for LPU Cavite from Open-Meteo (extra public API, no key), with the last reading shown offline. |
 | Offline + install | Service worker caches the app; installable on Android, iOS, Windows, macOS and ChromeOS. |
-| Privacy controls | "Delete all my data" wipes everything stored on the device. |
+| Privacy controls | "Delete my account and data" wipes the account and everything stored on the device. |
 
 ## 2. Architecture
 
@@ -124,13 +126,14 @@ After installing, MediPass opens in its own window without the browser bar.
 ## 6. How to test it
 
 ### Online tests
+0. **Accounts:** Open the site → Register (e.g. student number `2024-00123-CV-0`) → you land on the Dashboard. Logout → sign in with a wrong password (error) → the right one. Profile → Edit details → save; Change password → logout → sign in with the new one.
 1. **Status:** `/api/status` shows all three services as `true`.
 2. **Email opt-in:** Dashboard → Email updates → enter your email → tick consent → Save.
 3. **Accepted document:** Documents → Medical certificate → Upload a clear photo of a real or sample medical certificate. Expect **Approved**, an OCR line ("… words read") and **Email sent**. Check the inbox (and spam folder).
 4. **Rejected document:** Upload a blank or very blurry photo. Expect **Rejected** with a reason, plus an email asking to resubmit.
    **Handwritten document:** Upload a mostly handwritten certificate. Expect **Staff review** (not rejected).
 5. **Wrong document:** Upload a clear photo of something unrelated (e.g. a page of notes) as "Chest X-ray". Expect **Rejected: doesn't look like a chest x-ray**.
-6. **Staff review:** Tap **Student** in the header → enter the staff code → **Review** tab → Approve or Reject (with reason). The student gets an email.
+6. **Staff review:** Logout → **Clinic staff** tab → enter any Staff ID and the staff code → **Review** tab → Approve or Reject (with reason). The student gets an email.
 7. **Booking:** Once all 5 documents are approved, Book slot → pick date and time → Confirm.
 8. **Voice:** Dashboard → Speak (Chrome/Edge) → allow the microphone → talk → edit → Save note. Block the mic to see the denied message.
 
@@ -157,13 +160,16 @@ After installing, MediPass opens in its own window without the browser bar.
 - Origin check on every POST endpoint, best-effort rate limiting, and constant-time staff-code comparison.
 - All user text shown on screen is HTML-escaped; data read back from localStorage is validated.
 - Microphone permission is requested only after tapping Speak; email updates need explicit consent.
-- Data minimisation: no student number, password or location. Files and OCR text are **not stored** by MediPass; only the verdict is kept on the device. Email addresses are masked in replies and never logged.
-- "Delete all my data" clears localStorage, the IndexedDB upload queue and the staff session.
+- Data minimisation: the student number, health details and password hash stay on the device and are never sent to the server or to OCR.space/Brevo; no location. Files and OCR text are **not stored** by MediPass; only the verdict is kept on the device. Email addresses are masked in replies and never logged.
+- Student passwords are never stored as plain text: PBKDF2-SHA256 (Web Crypto, 150,000 iterations, 16-byte random salt), compared without early exit; 5 failed sign-ins → 30-second lockout.
+- Staff session lives in `sessionStorage` (cleared when the tab closes); the staff code itself is only checked on the server.
+- "Delete my account and data" clears the account, localStorage, the IndexedDB upload queue and the staff session.
 
 ## 8. Known limitations
 
 - Student data lives on the device (localStorage/IndexedDB), so staff review works on the same device in this demo. A production version would use a database and real accounts (the proposal lists Auth0 + MySQL).
-- The staff code is a shared secret, not per-user login.
+- Student accounts are saved on the device (no server database), so you sign in on the same browser you registered on, and "Forgot password" can only reset the account on this device. A production version would use a real auth service (the proposal lists Auth0 + MySQL).
+- Staff sign-in uses a shared staff code checked by the server; the Staff ID is only a label, not a per-user account.
 - Rate limiting is per serverless instance (best-effort), not global.
 - Handwriting is hard for any OCR. Mostly handwritten documents usually go to staff review instead of being auto-approved.
 - OCR rules are keyword-based; staff can always overrule them. OCR.space gives no confidence score, so blurriness is judged by how much text was read.
