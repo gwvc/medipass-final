@@ -132,6 +132,7 @@ function show(v) {
   $('#pageSub').textContent = VIEWS[v][1];
   if (v === 'notif' && unread()) { render(); S.inbox.forEach(n => { n.read = true; }); save(); buildNav(); }
   else buildNav();
+  bannerUI();
   window.scrollTo(0, 0);
 }
 
@@ -220,7 +221,7 @@ function render() {
   renderProfile();
   renderStaffProfile();
   userUI();
-  buildNav();
+  buildNav(); bannerUI();
 }
 
 function renderClearance(a, s) {
@@ -237,10 +238,25 @@ function renderClearance(a, s) {
   $('#clrSteps').innerHTML = steps.map(([t, ok, sub, go]) => `<div class="li"><span class="ib-ic ${ok ? 'ok' : 'gray'}">${icon(ok ? 'check' : 'clock')}</span><div class="li-main"><div class="li-t">${t}</div><div class="li-s">${esc(sub)}</div></div>${go && !ok ? `<button class="btn ghost sm" type="button" data-v="${go}">Go</button>` : ''}</div>`).join('');
 }
 
+// Side cards that fill the Book slot / My appointment pages before a visit is booked
+function stepsCard() {
+  const s = submitted(), ap = approved(), b = S.booking;
+  const rows = [['Upload all 5 documents', `${s} of 5 uploaded`, s === 5], ['Get them approved', `${ap} of 5 approved`, ap === 5],
+    ['Pick a date and time', b ? `${b.label}, ${b.time}` : 'Opens after approval', !!b], ['Show your pass at the clinic', 'Works even offline', !!S.cleared]];
+  return `<div class="card"><div class="card-h"><h2>${icon('clip')}How booking works</h2></div><div class="list">${rows.map(([t, sub, ok], i) =>
+    `<div class="li"><span class="step-n ${ok ? 'done' : ''}">${ok ? icon('check') : i + 1}</span><div class="li-main"><div class="li-t">${t}</div><div class="li-s">${esc(sub)}</div></div><span class="pill ${ok ? 'green' : 'gray'}">${ok ? 'Done' : 'To do'}</span></div>`).join('')}</div></div>`;
+}
+function bringCard() {
+  const items = [['user', 'Your school ID', 'The clinic checks it against your account'], ['qr', 'Your MediPass pass', 'Open My appointment on your phone'],
+    ['files', 'Original documents', 'In case the clinic asks to see them'], ['clock', 'Arrive 10 minutes early', 'Late arrivals may be moved to the next slot']];
+  return `<div class="card"><div class="card-h"><h2>${icon('info')}What to bring on your visit</h2></div><div class="list">${items.map(([ic, t, sub]) =>
+    `<div class="li"><span class="li-ic">${icon(ic)}</span><div class="li-main"><div class="li-t">${t}</div><div class="li-s">${sub}</div></div></div>`).join('')}</div></div>`;
+}
+
 function renderAppt() {
   const b = S.booking;
   $('#apptBody').innerHTML = !b
-    ? `<div class="card"><div class="alert plain">${icon('qr')}<span>You don't have an appointment yet.${approved() === 5 ? '' : ' Booking unlocks once all 5 documents are approved.'}</span></div><div class="row"><button class="btn" type="button" data-v="${approved() === 5 ? 'book' : 'docs'}">${approved() === 5 ? 'Book a slot' : 'Go to documents'}</button></div></div>`
+    ? `<div class="grid g-cal"><div class="stack"><div class="card"><div class="alert plain">${icon('qr')}<span>You don't have an appointment yet.${approved() === 5 ? '' : ' Booking unlocks once all 5 documents are approved.'}</span></div><div class="row"><button class="btn" type="button" data-v="${approved() === 5 ? 'book' : 'docs'}">${approved() === 5 ? 'Book a slot' : 'Go to documents'}</button></div></div>${stepsCard()}</div>${bringCard()}</div>`
     : `<div class="grid g-cal"><div class="card pass">
         <div class="pass-h"><div class="brand-ic">${icon('shield')}</div><div><b>MediPass clinic visit</b><span>${esc(LOC())}</span></div>${S.cleared ? '<span class="pill green">Cleared</span>' : '<span class="pill blue">Upcoming</span>'}</div>
         <div class="pass-big">${esc(b.label)}</div><div class="pass-time">${esc(b.time)}</div>
@@ -365,7 +381,7 @@ function renderBook(a) {
     el.innerHTML = `<div class="grid g-cal"><div class="card"><div class="card-h"><h2>${icon('lock')}Booking is locked</h2></div>
       <div class="alert warn">${icon('alert')}<span>Booking unlocks once all 5 documents are approved (${a}/5 approved so far).</span></div>
       <div class="list">${missing.map(d => `<div class="li"><div class="li-main"><div class="li-t">${esc(d)}</div></div>${pill(st(d))}</div>`).join('')}</div>
-      <div class="row"><button class="btn" type="button" data-v="docs">Go to documents</button></div></div></div>`;
+      <div class="row"><button class="btn" type="button" data-v="docs">Go to documents</button></div></div><div class="stack">${stepsCard()}${bringCard()}</div></div>`;
     return;
   }
   const dates = bookDates();

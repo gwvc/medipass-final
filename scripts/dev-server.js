@@ -29,7 +29,7 @@ const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml',
 };
-const PUBLIC = new Set(['/index.html', '/app.js', '/styles.css', '/sw.js', '/manifest.webmanifest']);
+const PUBLIC = new Set(['/index.html', '/app.js', '/banner.js', '/styles.css', '/sw.js', '/manifest.webmanifest']);
 
 function applyHeaders(pathname, res) {
   for (const rule of headerRules) if (rule.re.test(pathname)) for (const h of rule.headers) res.setHeader(h.key, h.value);
