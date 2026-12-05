@@ -44,7 +44,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .slots button{background:var(--bg);color:var(--ink);border:1px solid #8884}
 .slots button.sel,.slots button[aria-pressed=true]{background:var(--red);color:#fff}
 label{font-size:.85rem;display:block;margin-bottom:4px}
-select,input[type=tel],input[type=password],input[type=text]{width:100%;padding:10px;border-radius:9px;margin-bottom:10px;background:var(--bg);color:var(--ink);border:1px solid #8886;font:inherit}
+select,input[type=tel],input[type=email],input[type=password],input[type=text]{width:100%;padding:10px;border-radius:9px;margin-bottom:10px;background:var(--bg);color:var(--ink);border:1px solid #8886;font:inherit}
 .check{display:flex;gap:8px;align-items:flex-start;font-size:.82rem;color:var(--mute);margin:0 0 10px}
 .check input{margin-top:3px}
 textarea{width:100%;padding:10px;border-radius:9px;background:var(--bg);color:var(--ink);border:1px solid #8886;font:inherit;resize:vertical}
